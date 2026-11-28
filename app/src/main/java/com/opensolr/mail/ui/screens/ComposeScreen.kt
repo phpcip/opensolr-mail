@@ -364,7 +364,7 @@ private fun Line(label: String, content: @Composable androidx.compose.foundation
 }
 
 /** Copies a picked file into the app, so the send can happen later, offline or after the picker's grant has expired. */
-private suspend fun copyIn(context: android.content.Context, uri: Uri): MailActions.OutFile? = withContext(Dispatchers.IO) {
+internal suspend fun copyIn(context: android.content.Context, uri: Uri): MailActions.OutFile? = withContext(Dispatchers.IO) {
     runCatching {
         val resolver = context.contentResolver
         var name = "file"

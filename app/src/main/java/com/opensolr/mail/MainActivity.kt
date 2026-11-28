@@ -13,6 +13,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.opensolr.mail.ui.AppLanguage
 import com.opensolr.mail.ui.AppRoot
 import com.opensolr.mail.ui.AppViewModel
@@ -92,7 +94,39 @@ class MainActivity : ComponentActivity() {
             intent.data = null
             vm.go(Screen.Compose(mailto(raw)))
         }
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) shared(intent)
     }
+
+    /** A file, several files or a text shared from another app: a new message with them in it. */
+    private fun shared(intent: Intent) {
+        val uris = LinkedHashSet<Uri>()
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            streams(intent)?.let { uris += it }
+        } else {
+            stream(intent)?.let { uris += it }
+        }
+        intent.clipData?.let { clip -> for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris += it } }
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
+        val to = intent.getStringArrayExtra(Intent.EXTRA_EMAIL)?.joinToString(", ").orEmpty()
+        val cc = intent.getStringArrayExtra(Intent.EXTRA_CC)?.joinToString(", ").orEmpty()
+        intent.action = null
+        lifecycleScope.launch {
+            val files = ArrayList<com.opensolr.mail.jmap.MailActions.OutFile>()
+            var failed = 0
+            for (uri in uris) com.opensolr.mail.ui.screens.copyIn(this@MainActivity, uri)?.let { files += it } ?: failed++
+            if (failed > 0) vm.toast(R.string.attach_failed)
+            vm.go(Screen.Compose(ComposeInit(to = to, cc = cc, subject = subject, body = text, files = files)))
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun stream(intent: Intent): Uri? =
+        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+
+    @Suppress("DEPRECATION")
+    private fun streams(intent: Intent): List<Uri>? =
+        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
 
     /** mailto:a@b?subject=..&body=..&cc=.. */
     private fun mailto(raw: String): ComposeInit {
