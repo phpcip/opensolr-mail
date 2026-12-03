@@ -537,7 +537,13 @@ class MailIndexer(private val context: Context) {
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        emptyMap()
+                                        // without the Message-IDs a copy the index holds under another account cannot be
+                                        // told: nothing is written blind, the batch waits for the next pass
+                                        com.opensolr.mail.util.Diag.log("MailIndexer", "message ids failed", e)
+                                        source.release(ids)
+                                        leftOver.set(true)
+                                        failures.incrementAndGet()
+                                        continue
                                     }
                                     val have = listed.filter { it.messageId.isNotBlank() && it.messageId in held }.map { it.id } +
                                         asked.filter { it.value.isNotBlank() && it.value in held }.keys
@@ -545,7 +551,29 @@ class MailIndexer(private val context: Context) {
                                         source.done(have)
                                         _status.update { it.copy(ranSkipped = it.ranSkipped + have.size, movedAt = System.currentTimeMillis()) }
                                     }
-                                    val todo = if (have.isEmpty()) ids else ids.filterNot { it in have }
+                                    val maybe = if (have.isEmpty()) ids else ids.filterNot { it in have }
+                                    if (maybe.isEmpty()) continue
+                                    // The index itself is asked whether each message's own document is already there,
+                                    // current and with its vector: the document id is the same on every phone, so mail
+                                    // another phone indexed is never read, embedded or written again, whenever this
+                                    // account was added. When the index cannot be asked, nothing is written: the batch
+                                    // waits for the next pass.
+                                    val present = try {
+                                        presentDocs(solr, account, maybe)
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        com.opensolr.mail.util.Diag.log("MailIndexer", "presence check failed", e)
+                                        source.release(maybe)
+                                        leftOver.set(true)
+                                        failures.incrementAndGet()
+                                        continue
+                                    }
+                                    if (present.isNotEmpty()) {
+                                        source.done(present.toList())
+                                        _status.update { it.copy(ranSkipped = it.ranSkipped + present.size, movedAt = System.currentTimeMillis()) }
+                                    }
+                                    val todo = maybe.filterNot { it in present }
                                     if (todo.isEmpty()) continue
                                     try {
                                         prepared.send(prepareBatch(source.jmap, solr, account, todo, boxes, source.notes, source = source))
@@ -586,6 +614,26 @@ class MailIndexer(private val context: Context) {
 
     /** Queues the next page of the whole mailbox history. False when the history has been walked to the end. */
     /** The Message-ID of each of these messages, asked of Fastmail alone: no headers, no text. */
+    /**
+     * The messages of [ids] whose own document is in the index already, written the current way and with its vector (or
+     * marked as having none): one terms query on the document ids, which are the same on every phone.
+     */
+    private suspend fun presentDocs(solr: SolrClient, account: MailAccount, ids: List<String>): Set<String> {
+        val since = context.getSharedPreferences("index_status", Context.MODE_PRIVATE).getLong("rewrite_since", 0L)
+        val out = HashSet<String>()
+        for (chunk in ids.chunked(500)) {
+            val params = mutableListOf(
+                "q" to "{!terms f=id v=\$ids}", "ids" to chunk.joinToString(",") { docId(account, it) },
+                "fq" to "dv_i:$DOC_VERSION", "fq" to "vec_b:true OR vec_skip_b:true",
+                "fl" to "email_id_s", "rows" to chunk.size.toString(),
+            )
+            if (since > 0) params += "fq" to "indexed_at_dt:[" + MailSync.iso(since) + " TO *]"
+            val docs = solr.select(params).optJSONObject("response")?.optJSONArray("docs") ?: throw IllegalStateException("No answer from the index")
+            for (i in 0 until docs.length()) docs.optJSONObject(i)?.optString("email_id_s")?.takeIf { it.isNotBlank() }?.let { out += it }
+        }
+        return out
+    }
+
     private suspend fun messageIdsOf(jmap: Jmap, ids: List<String>): Map<String, String> {
         val list = jmap.call("Email/get", JSONObject().put("ids", JSONArray(ids)).put("properties", JSONArray(listOf("id", "messageId")))).getJSONArray("list")
         val out = HashMap<String, String>(list.length())
