@@ -46,15 +46,32 @@ class CalendarSync(private val context: Context, private val account: MailAccoun
 
     data class RemoteCalendar(val href: String, val name: String, val color: Int?, val ctag: String, val writable: Boolean)
 
-    private suspend fun discover(): List<RemoteCalendar> {
+    /** Where the account's calendars live: found once (two calls), then kept; found again only if it stops answering. */
+    private suspend fun calendarHome(fresh: Boolean): String {
+        val sp = context.getSharedPreferences("caldav", Context.MODE_PRIVATE)
+        val key = "home_" + account.username
+        if (!fresh) sp.getString(key, null)?.let { return it }
         val root = "https://caldav.fastmail.com/dav/"
         val principal = dav.propfind(root, 0, PROPFIND_PRINCIPAL).firstOrNull()?.props?.get("current-user-principal")
             ?: throw IllegalStateException("No CalDAV principal")
         val principalUrl = dav.resolve(root, principal)
         val home = dav.propfind(principalUrl, 0, PROPFIND_HOME).firstOrNull()?.props?.get("calendar-home-set")
             ?: throw IllegalStateException("No calendar home")
-        val homeUrl = dav.resolve(principalUrl, home)
-        return dav.propfind(homeUrl, 1, PROPFIND_CALENDARS).filter { e ->
+        return dav.resolve(principalUrl, home).also { sp.edit().putString(key, it).apply() }
+    }
+
+    private suspend fun discover(): List<RemoteCalendar> {
+        var homeUrl = calendarHome(fresh = false)
+        // one call when nothing moved: the calendars and their ctags straight from the kept home
+        val listed = try {
+            dav.propfind(homeUrl, 1, PROPFIND_CALENDARS)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            homeUrl = calendarHome(fresh = true)
+            dav.propfind(homeUrl, 1, PROPFIND_CALENDARS)
+        }
+        return listed.filter { e ->
             e.children["resourcetype"]?.contains("calendar") == true &&
                 (e.children["supported-calendar-component-set:comp"]?.contains("VEVENT") ?: true)
         }.map { e ->

@@ -62,6 +62,8 @@ class MailIndexer(private val context: Context) {
         com.opensolr.mail.util.Diag.init(context)
         if (prefs.indexStopped || !prefs.signedIn) { com.opensolr.mail.util.Diag.log("MailIndexer", "run skipped: stopped=" + prefs.indexStopped + " signedIn=" + prefs.signedIn); return@withLock Outcome.DONE }
         runUntil = deadline
+        // at work again: not resting until this pass finds nothing left
+        context.getSharedPreferences("index_status", Context.MODE_PRIVATE).edit().putLong(RESTING_AT, 0L).apply()
         _status.update { it.copy(ranSkipped = 0, ranWritten = 0, movedAt = System.currentTimeMillis()) }
         com.opensolr.mail.util.Diag.log("MailIndexer", "run start, " + ((deadline - System.currentTimeMillis()) / 1000) + "s allowed, pending=" + db.indexPending())
         _status.value = _status.value.copy(running = true, error = null, pending = db.indexPending())
@@ -78,7 +80,10 @@ class MailIndexer(private val context: Context) {
             refreshCounts(solr)
             _status.value = _status.value.copy(running = true)
             val name = connection.indexName
-            runCatching { api.accountSummary(name, prefs.limits) }.getOrNull()?.let {
+            // the plan's limits change rarely: asked at most once an hour
+            val sumSp = context.getSharedPreferences("index_status", Context.MODE_PRIVATE)
+            if (System.currentTimeMillis() - sumSp.getLong("summary_at", 0L) > 3_600_000L) runCatching { api.accountSummary(name, prefs.limits) }.getOrNull()?.let {
+                sumSp.edit().putLong("summary_at", System.currentTimeMillis()).apply()
                 prefs.limits = it
                 prefs.vectorAllowed = it.vectorAllowed
                 if (!it.aiFull && prefs.embedPausedUntil > System.currentTimeMillis()) prefs.embedPausedUntil = 0
@@ -97,6 +102,9 @@ class MailIndexer(private val context: Context) {
 
             var more = !indexMail(solr, name)
             com.opensolr.mail.util.Diag.log("MailIndexer", "mail pass done, more=" + more + " pending=" + db.indexPending())
+            // what the passes below look at changes only when this pass wrote something: counted again only then
+            val wroteMail = _status.value.ranWritten > 0
+            if (wroteMail) refreshCounts(solr, totals = false)
             // Two accounts written side by side can each miss the other's copy in the same second: the copies go after the pass.
             runCatching { dropCopies(solr) }
             if (!more && System.currentTimeMillis() < runUntil) more = !fullBodyBackfill(solr)
@@ -112,6 +120,8 @@ class MailIndexer(private val context: Context) {
                 else -> Outcome.DONE
             }
             com.opensolr.mail.util.Diag.log("MailIndexer", "run end: " + out + " batchFailed=" + batchFailed + " more=" + more + " waiting=" + waiting + " timeLeft=" + ((runUntil - System.currentTimeMillis()) / 1000) + "s")
+            // everything written and nothing left anywhere: the indexer rests until something new comes
+            if (out == Outcome.DONE) sp.edit().putLong(RESTING_AT, System.currentTimeMillis()).apply()
             out
         } catch (e: kotlinx.coroutines.CancellationException) {
             com.opensolr.mail.util.Diag.log("MailIndexer", "run cancelled", e)
@@ -133,7 +143,8 @@ class MailIndexer(private val context: Context) {
             _status.value = _status.value.copy(error = (e.message ?: e.javaClass.simpleName).take(300))
             Outcome.RETRY
         }
-        refreshCounts(solrForCount)
+        // counted again only when this run wrote something; otherwise the count from its start stands
+        if (_status.value.ranWritten > 0) refreshCounts(solrForCount)
         _status.value = _status.value.copy(running = false, phase = Phase.IDLE, at = System.currentTimeMillis())
         persist()
         outcome
@@ -195,7 +206,18 @@ class MailIndexer(private val context: Context) {
         return true
     }
 
-    private suspend fun refreshCounts(solr: SolrClient?) {
+    /** What the last count found still to do, so a pass with nothing to do sends no call of its own. */
+    private var bodyTodo = -1L
+    private var vectorTodo = -1L
+    private var attTodo = -1L
+    /** Message-IDs held more than once by the accounts on this phone, as the last count saw them (at most 500). */
+    private var twinIds: List<String>? = null
+
+    /**
+     * The index counted in one call: what is in it, and what each pass still has to do (whole bodies, vectors,
+     * attachments, copies of the same message). [totals] asks Fastmail for its own counts too.
+     */
+    private suspend fun refreshCounts(solr: SolrClient?, totals: Boolean = true) {
         val s = _status.value
         var indexed = s.indexed
         var meaning = s.withMeaning
@@ -207,15 +229,23 @@ class MailIndexer(private val context: Context) {
             // Done means written the current way and, after a reindex, written again since it started.
             val since = context.getSharedPreferences("index_status", Context.MODE_PRIVATE).getLong("rewrite_since", 0L)
             val doneQuery = "{!key=c}dv_i:$DOC_VERSION" + if (since > 0) " AND indexed_at_dt:[" + MailSync.iso(since) + " TO *]" else ""
-            val r = solr.select(listOf("q" to "*:*", "fq" to mine.first, "acc" to mine.second, "rows" to "0", "facet" to "true", "facet.query" to "{!key=v}vec_b:true", "facet.query" to "{!key=a}att_todo_b:true", "facet.query" to "{!key=h}has_attachment_b:true", "facet.query" to doneQuery))
+            val r = solr.select(listOf("q" to "*:*", "fq" to mine.first, "acc" to mine.second, "rows" to "0", "facet" to "true", "facet.query" to "{!key=v}vec_b:true", "facet.query" to "{!key=a}att_todo_b:true", "facet.query" to "{!key=h}has_attachment_b:true", "facet.query" to doneQuery,
+                "facet.query" to "{!key=b}size_l:[$OLD_BODY_CAP TO *] AND -body_full_b:true", "facet.query" to "{!key=w}vec_b:false AND -vec_skip_b:true",
+                "facet.field" to "message_id_s", "f.message_id_s.facet.mincount" to "2", "f.message_id_s.facet.limit" to "500"))
             indexed = r.getJSONObject("response").getLong("numFound")
             val fq = r.optJSONObject("facet_counts")?.optJSONObject("facet_queries")
+            bodyTodo = fq?.optLong("b", -1L) ?: -1L
+            vectorTodo = fq?.optLong("w", -1L) ?: -1L
+            attTodo = fq?.optLong("a", -1L) ?: -1L
+            twinIds = r.optJSONObject("facet_counts")?.optJSONObject("facet_fields")?.optJSONArray("message_id_s")?.let { f ->
+                (0 until f.length() step 2).map { f.getString(it) }.filter { it.isNotBlank() }
+            }
             meaning = fq?.optLong("v") ?: meaning
             attachments = fq?.optLong("a") ?: attachments
             withAtt = fq?.optLong("h") ?: withAtt
             current = fq?.optLong("c") ?: current
         }
-        val totals = mailboxTotals()
+        val totals = if (totals) mailboxTotals() else null
         val done = store.all().isNotEmpty() && store.all().all { db.state(it.key, MailSync.STATE_BACKFILL) == "done" }
         _status.value = _status.value.copy(
             indexed = indexed, withMeaning = meaning, attachmentsLeft = attachments, indexedWithAtt = withAtt, upToDate = current,
@@ -784,13 +814,19 @@ class MailIndexer(private val context: Context) {
     private suspend fun dropCopies(solr: SolrClient) {
         val mine = store.all().map { indexKey(it) }
         if (mine.isEmpty()) return
+        // the count of the run already says which Message-IDs are held twice: none, and no call goes out
+        var counted = twinIds
+        if (counted != null && counted.isEmpty()) return
         repeat(50) {
-            val r = solr.select(listOf(
-                "q" to "*:*", "fq" to "{!terms f=account_s v=\$accs}", "accs" to mine.joinToString(","),
-                "rows" to "0", "facet" to "true", "facet.field" to "message_id_s", "facet.mincount" to "2", "facet.limit" to "500",
-            ))
-            val f = r.optJSONObject("facet_counts")?.optJSONObject("facet_fields")?.optJSONArray("message_id_s") ?: return
-            val mids = (0 until f.length() step 2).map { f.getString(it) }.filter { it.isNotBlank() }
+            val mids = counted ?: run {
+                val r = solr.select(listOf(
+                    "q" to "*:*", "fq" to "{!terms f=account_s v=\$accs}", "accs" to mine.joinToString(","),
+                    "rows" to "0", "facet" to "true", "facet.field" to "message_id_s", "facet.mincount" to "2", "facet.limit" to "500",
+                ))
+                val f = r.optJSONObject("facet_counts")?.optJSONObject("facet_fields")?.optJSONArray("message_id_s") ?: return
+                (0 until f.length() step 2).map { f.getString(it) }.filter { it.isNotBlank() }
+            }
+            counted = null
             if (mids.isEmpty()) return
             val d = solr.select(listOf(
                 "q" to "{!terms f=message_id_s separator=\u0001 v=\$mids}", "mids" to mids.joinToString("\u0001"),
@@ -838,6 +874,7 @@ class MailIndexer(private val context: Context) {
 
     /** Documents written when the body was still cut are written again with the whole body. True when none are left. */
     private suspend fun fullBodyBackfill(solr: SolrClient): Boolean {
+        if (bodyTodo == 0L) return true
         val mine = localFilter() ?: return true
         val res = solr.select(listOf("q" to "*:*", "fq" to "size_l:[$OLD_BODY_CAP TO *]", "fq" to "-body_full_b:true", "fq" to mine.first, "acc" to mine.second, "fl" to "account_s,email_id_s", "rows" to "200", "sort" to "received_dt desc"))
         val docs = res.optJSONObject("response")?.optJSONArray("docs") ?: return true
@@ -851,6 +888,7 @@ class MailIndexer(private val context: Context) {
     /** Documents written without a vector are written again once vectors can be made. True when none are left. */
     private suspend fun vectorBackfill(solr: SolrClient, name: String): Boolean {
         if (!prefs.vectorAllowed || prefs.embedPausedUntil > System.currentTimeMillis() || embedDownUntil > System.currentTimeMillis()) return true
+        if (vectorTodo == 0L) return true
         val mine = localFilter() ?: return true
         val res = solr.select(listOf("q" to "*:*", "fq" to "vec_b:false", "fq" to "-vec_skip_b:true", "fq" to mine.first, "acc" to mine.second, "fl" to "account_s,email_id_s", "rows" to "200", "sort" to "received_dt desc"))
         val docs = res.optJSONObject("response")?.optJSONArray("docs") ?: return true
@@ -922,6 +960,7 @@ class MailIndexer(private val context: Context) {
      */
     private suspend fun attachmentPass(solr: SolrClient, name: String): Boolean {
         if (prefs.embedPausedUntil > System.currentTimeMillis()) return true
+        if (attTodo == 0L) return true
         // A cursor over the messages still to read, newest first: what this pass just rewrote is not seen again
         // while its commit is still on the way, and every page is 20 messages, the size of one call to the box.
         var cursor = "*"
@@ -1078,6 +1117,26 @@ class MailIndexer(private val context: Context) {
     }
 
     companion object {
+        private const val RESTING_AT = "resting_at"
+        /** A pass to look again even while resting, at most this often (vectors after a new month, attachments read by the server). */
+        private const val LOOK_AGAIN_MS = 6 * 3_600_000L
+
+        /**
+         * True while the last pass found nothing left and nothing has come since: nothing queued, every account's
+         * history walked, the month's vector allowance not renewed since. No pass is started then, so no call goes out.
+         */
+        fun resting(context: Context): Boolean {
+            val at = context.getSharedPreferences("index_status", Context.MODE_PRIVATE).getLong(RESTING_AT, 0L)
+            val now = System.currentTimeMillis()
+            if (at <= 0L || now - at > LOOK_AGAIN_MS) return false
+            val db = MailDb.get(context)
+            if (db.indexPending() > 0) return false
+            if (AccountStore.get(context).all().any { db.state(it.key, MailSync.STATE_BACKFILL).let { s -> s != null && s != "done" } }) return false
+            val paused = AppPrefs(context).embedPausedUntil
+            if (paused in (at + 1)..now) return false
+            return true
+        }
+
         const val VECTOR = "embeddings_vec"
         /** Every write of folder or flag state to the index, full document or atomic, goes through this lock, in order. */
         private val indexWriteLock = Mutex()

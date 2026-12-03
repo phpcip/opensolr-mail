@@ -28,7 +28,7 @@ class PushService : FirebaseMessagingService() {
             }
             "mail_state" -> {
                 val key = d["key"].orEmpty()
-                if (AccountStore.get(this).get(key) != null) Work.syncNow(this)
+                if (AccountStore.get(this).get(key) != null) Work.syncNow(this, key)
             }
             "mail_verify" -> {
                 val key = d["key"].orEmpty()

@@ -113,9 +113,10 @@ class MailSync(private val context: Context) {
         Outcome(arrived)
     }
 
-    suspend fun syncAll(): List<Message> {
+    /** Every account, or only [only] (the accounts a push said changed). */
+    suspend fun syncAll(only: Set<String>? = null): List<Message> {
         val arrived = ArrayList<Message>()
-        store.all().forEach { a -> runCatching { arrived += sync(a).arrived } }
+        store.all().filter { only == null || it.key in only }.forEach { a -> runCatching { arrived += sync(a).arrived } }
         return arrived
     }
 

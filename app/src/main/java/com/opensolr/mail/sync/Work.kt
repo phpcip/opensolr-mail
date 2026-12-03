@@ -41,13 +41,39 @@ object Work {
         )
     }
 
-    fun syncNow(context: Context) {
+    /** The accounts a push said changed since the last sync took them; [wantAll] for every account. */
+    private val wanted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var wantAll = false
+
+    /**
+     * A sync of [accountKey] (every account when null). Pushes come in bursts: a sync already waiting takes them all,
+     * one under way looks again when it ends, so a burst is one or two syncs, never a chain of them.
+     */
+    fun syncNow(context: Context, accountKey: String? = null) {
+        if (accountKey == null) wantAll = true else wanted += accountKey
+        enqueueSync(context, ExistingWorkPolicy.KEEP)
+    }
+
+    private fun enqueueSync(context: Context, policy: ExistingWorkPolicy) {
         WorkManager.getInstance(context).enqueueUniqueWork(
-            "sync", ExistingWorkPolicy.APPEND_OR_REPLACE,
+            "sync", policy,
             OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(online)
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build(),
         )
     }
+
+    /** What the next round syncs: null for every account (also when nothing was named, as for the periodic sync). */
+    internal fun takeWanted(): Set<String>? {
+        if (wantAll || wanted.isEmpty()) { wantAll = false; wanted.clear(); return null }
+        val s = wanted.toSet()
+        wanted.removeAll(s)
+        return s
+    }
+
+    internal fun moreWanted() = wantAll || wanted.isNotEmpty()
+
+    /** A push came while the sync was ending: one more after it. */
+    internal fun syncAgain(context: Context) = enqueueSync(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
 
     fun index(context: Context, continuation: Boolean = false) {
         if (AppPrefs(context).indexStopped) return
@@ -62,7 +88,11 @@ object Work {
     fun indexQueued(context: Context) {
         val prefs = AppPrefs(context)
         if (prefs.indexStopped || !prefs.signedIn) return
-        if (com.opensolr.mail.data.MailDb.get(context).indexPending() == 0) { index(context); return }
+        if (com.opensolr.mail.data.MailDb.get(context).indexPending() == 0) {
+            // nothing queued and the last pass found nothing left: no pass, no call to the index
+            if (MailIndexer.resting(context)) return
+            index(context); return
+        }
         val infos = runCatching { WorkManager.getInstance(context).getWorkInfosForUniqueWork("index").get() }.getOrDefault(emptyList())
         if (infos.any { it.state == androidx.work.WorkInfo.State.RUNNING }) return
         WorkManager.getInstance(context).enqueueUniqueWork(
@@ -120,11 +150,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         if (AccountStore.get(ctx).all().isEmpty()) return Result.success()
-        val arrived = MailSync(ctx).syncAll()
+        // rounds while pushes keep coming during the sync, a few at most
+        val arrived = ArrayList<com.opensolr.mail.data.Message>()
+        var rounds = 0
+        do { arrived += MailSync(ctx).syncAll(Work.takeWanted()) } while (Work.moreWanted() && ++rounds < 4)
         Notifier.showNew(ctx, arrived)
         runCatching { Notifier.cancelGone(ctx) }
         runCatching { MailPush.ensure(ctx) }
         Work.indexQueued(ctx)
+        if (Work.moreWanted()) Work.syncAgain(ctx)
         return Result.success()
     }
 }
@@ -170,7 +204,9 @@ class IndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             when (outcome) {
                 MailIndexer.Outcome.DONE -> Result.success()
                 MailIndexer.Outcome.MORE -> { Work.index(ctx, continuation = true); Result.success() }
-                MailIndexer.Outcome.RETRY -> Result.retry()
+                // tried again with a growing pause, a few times, never for ever: the error stays in Settings, and the
+                // next new mail or the next opening of the app starts it again
+                MailIndexer.Outcome.RETRY -> if (runAttemptCount + 1 >= MAX_RETRIES) Result.failure() else Result.retry()
             }
         } catch (e: Exception) {
             com.opensolr.mail.util.Diag.log("IndexWorker", "doWork threw", e)
@@ -237,6 +273,7 @@ class IndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     }
 
     private companion object {
+        const val MAX_RETRIES = 6
         const val BACKGROUND_RUN_MS = 8 * 60_000L
         const val FOREGROUND_RUN_MS = 30 * 60_000L
     }

@@ -235,7 +235,8 @@ class MailActions(private val context: Context) {
             }
             emptied.forEach { (acc, box) -> store.get(acc)?.let { a -> runCatching { indexer.emptyBoxNow(a, box) } } }
         }
-        if (touched.isNotEmpty() && com.opensolr.mail.data.AppPrefs(context).signedIn) Work.indexNow(context)
+        // what the live writes above could not do is still queued, and goes in now
+        if (touched.isNotEmpty() && com.opensolr.mail.data.AppPrefs(context).signedIn) Work.indexQueued(context)
         return ok
     }
 

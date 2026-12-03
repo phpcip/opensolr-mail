@@ -79,7 +79,12 @@ object AttachmentDownloads {
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName(a))
         val id = dm.enqueue(request)
+        // asked often at first, then less and less (a download waiting for a network says nothing for a while), and
+        // given up after half an hour without an end
+        var pause = 300L
+        val giveUpAt = System.currentTimeMillis() + 30 * 60_000L
         while (true) {
+            if (System.currentTimeMillis() > giveUpAt) return@withContext Result.Failed("Download did not finish")
             dm.query(DownloadManager.Query().setFilterById(id))?.use { c ->
                 if (!c.moveToFirst()) return@withContext Result.Failed("Download cancelled")
                 when (c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
@@ -94,7 +99,8 @@ object AttachmentDownloads {
                     else -> Unit
                 }
             }
-            delay(300)
+            delay(pause)
+            pause = (pause * 3 / 2).coerceAtMost(3_000L)
         }
         @Suppress("UNREACHABLE_CODE")
         Result.Failed("Download failed")

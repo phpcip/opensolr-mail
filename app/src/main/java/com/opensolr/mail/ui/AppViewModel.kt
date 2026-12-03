@@ -434,7 +434,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (signIn.isNotEmpty()) needsLogin = needsLogin + signIn
         arrived.forEach { db.markNotified(it.acc, it.id) }
         runCatching { Notifier.cancelGone(ctx) }
-        if (prefs.signedIn) Work.indexNow(ctx)
+        // only what this sync queued goes to the index; a stopped index stays stopped
+        if (prefs.signedIn) Work.indexQueued(ctx)
         error
     }
 

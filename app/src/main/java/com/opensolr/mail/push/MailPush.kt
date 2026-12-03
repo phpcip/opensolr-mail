@@ -109,7 +109,7 @@ object MailPush {
         val json = runCatching { JSONObject(text) }.getOrNull() ?: return
         when (json.optString("@type")) {
             "PushVerification" -> verify(context, accountKey, json.optString("pushSubscriptionId"), json.optString("verificationCode"))
-            "StateChange" -> com.opensolr.mail.sync.Work.syncNow(context)
+            "StateChange" -> com.opensolr.mail.sync.Work.syncNow(context, accountKey)
         }
     }
 

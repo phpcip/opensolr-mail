@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import kotlinx.coroutines.flow.first
 import com.opensolr.mail.ui.band
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -101,6 +102,9 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
     var exhausted by remember(view) { mutableStateOf(false) }
     var loadingOlder by remember(view) { mutableStateOf(false) }
     var olderTick by remember(view) { mutableIntStateOf(0) }
+    // Fastmail could not be asked: the pause before asking again doubles (5 s up to 5 min), and nothing is asked while the app is not on screen
+    var olderFails by remember(view) { mutableIntStateOf(0) }
+    val listLife = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     // The selection holds conversation keys, so a sync that rebuilds the rows keeps it.
     var selectedKeys by remember(view) { mutableStateOf<Set<String>>(emptySet()) }
     val scrollKey = when (view) {
@@ -211,11 +215,16 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
                 val n = vm.loadOlder(view)
                 loadingOlder = false
                 when {
-                    n == 0 -> exhausted = true
+                    n == 0 -> { exhausted = true; olderFails = 0 }
                     // A page of older messages from conversations already listed adds no row: ask for the next one.
-                    n > 0 -> olderTick++
-                    // Fastmail could not be asked: try again shortly, never give up for good.
-                    else -> { kotlinx.coroutines.delay(5_000L); olderTick++ }
+                    n > 0 -> { olderFails = 0; olderTick++ }
+                    // Fastmail could not be asked: try again, never give up for good, but with a growing pause and only on screen.
+                    else -> {
+                        kotlinx.coroutines.delay((5_000L shl olderFails.coerceAtMost(6)).coerceAtMost(300_000L))
+                        olderFails++
+                        listLife.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
+                        olderTick++
+                    }
                 }
             }
         }

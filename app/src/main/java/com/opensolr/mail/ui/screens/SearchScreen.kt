@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import kotlinx.coroutines.flow.first
 import com.opensolr.mail.ui.band
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -291,6 +292,14 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     } }
     // A page that failed is asked for again shortly; the list is never left without its next page.
     var pageRetry by remember { mutableIntStateOf(0) }
+    // a page that could not be had is asked for again after a pause that doubles (3 s up to 5 min), only while on screen
+    var pageFails by remember { mutableIntStateOf(0) }
+    val pageLife = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    suspend fun pauseBeforeRetry() {
+        kotlinx.coroutines.delay((3_000L shl pageFails.coerceAtMost(7)).coerceAtMost(300_000L))
+        pageFails++
+        pageLife.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
+    }
     val bestNow by androidx.compose.runtime.rememberUpdatedState(bestKeys)
     val similarFoldedNow by androidx.compose.runtime.rememberUpdatedState(similarFolded)
     val hitsNow by androidx.compose.runtime.rememberUpdatedState(shownHits.size)
@@ -311,11 +320,12 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                 try {
                     val (next, nc) = vm.fastmailSearch.search(submitted, c)
                     if (result === res && cursor === c) { extraHits = extraHits + next.hits; cursor = nc }
+                    pageFails = 0
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     loadingMore = false
-                    kotlinx.coroutines.delay(3_000L)
+                    pauseBeforeRetry()
                     pageRetry++
                 } finally {
                     loadingMore = false
@@ -339,11 +349,12 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                     if (next.fetched == 0 && next.groups.isEmpty()) pagesDone = true
                     if (grouped) extraGroups = extraGroups + next.groups else { extraHits = extraHits + next.hits; fetchedMore += next.fetched.coerceAtLeast(1) }
                 }
+                pageFails = 0
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 loadingMore = false
-                kotlinx.coroutines.delay(3_000L)
+                pauseBeforeRetry()
                 pageRetry++
             } finally {
                 loadingMore = false
