@@ -46,10 +46,6 @@ object Transfer {
 
     private fun dataDir(context: Context) = File(context.applicationInfo.dataDir)
 
-    /** The app's own folder in shared storage (Android/data/<package>): its files travel under [EXTERNAL]. */
-    private fun externalDir(context: Context): File? = context.getExternalFilesDir(null)?.parentFile
-    private const val EXTERNAL = "external"
-
     /** Everything, sealed with [password], written to [out]; [progress] gets the bytes read so far. */
     fun export(context: Context, out: OutputStream, password: CharArray, progress: (Long) -> Unit) {
         // The mail database written through to its main file, so the copy holds every change.
@@ -101,12 +97,9 @@ object Transfer {
         inner.name("files").beginArray()
         val root = dataDir(context)
         val buf = ByteArray(CHUNK)
-        val ext = externalDir(context)
-        val all = filesOf(root).map { it to it.relativeTo(root).path } +
-            (ext?.let { e -> filesOf(e, top = false).map { it to EXTERNAL + "/" + it.relativeTo(e).path } } ?: emptyList())
-        all.forEach { (f, path) ->
+        filesOf(root).forEach { f ->
             inner.beginObject()
-            inner.name("path").value(path)
+            inner.name("path").value(f.relativeTo(root).path)
             inner.name("chunks").beginArray()
             f.inputStream().use { input ->
                 while (true) {
@@ -234,16 +227,8 @@ object Transfer {
         if (!File(staging, READY).isFile) return
         root.listFiles()?.forEach { if (it.name !in NOT_STATE) it.deleteRecursively() }
         val files = File(staging, "data")
-        // the app's folder in shared storage: emptied, then filled from the file
-        externalDir(context)?.let { ext ->
-            ext.listFiles()?.forEach { it.deleteRecursively() }
-            File(files, EXTERNAL).takeIf { it.isDirectory }?.let { from ->
-                from.listFiles()?.forEach { f -> val dest = File(ext, f.name); if (!f.renameTo(dest)) { f.copyRecursively(dest, overwrite = true) } }
-                from.deleteRecursively()
-            }
-        }
         files.listFiles()?.forEach { top ->
-            if (top.name in NOT_STATE || top.name == "shared_prefs" || top.name == EXTERNAL) return@forEach
+            if (top.name in NOT_STATE || top.name == "shared_prefs") return@forEach
             val dest = File(root, top.name)
             if (!top.renameTo(dest)) { top.copyRecursively(dest, overwrite = true); top.deleteRecursively() }
         }
@@ -272,12 +257,12 @@ object Transfer {
     }
 
     /** Every regular file under the app's data, but its settings files (sent typed) and what is not state. */
-    private fun filesOf(root: File, top: Boolean = true): List<File> {
+    private fun filesOf(root: File): List<File> {
         val out = ArrayList<File>()
         fun walk(dir: File) {
             dir.listFiles()?.sortedBy { it.name }?.forEach { f ->
                 if (java.nio.file.Files.isSymbolicLink(f.toPath())) return@forEach
-                if (top && dir == root && (f.name in NOT_STATE || f.name == "shared_prefs" || f.name == EXTERNAL)) return@forEach
+                if (dir == root && (f.name in NOT_STATE || f.name == "shared_prefs")) return@forEach
                 if (f.isDirectory) walk(f) else if (f.isFile) out += f
             }
         }
