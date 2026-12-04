@@ -286,6 +286,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toast(id: Int, vararg args: Any) { message = ctx.getString(id, *args) }
 
+    // ---------------- export / import of every login ----------------
+
+    /** An export or import at work: the dialogs wait on it. */
+    var transferBusy by mutableStateOf(false)
+
+    /** Every account, token and setting, sealed with [password], written to [uri]. */
+    fun exportAll(uri: Uri, password: CharArray) {
+        transferBusy = true
+        viewModelScope.launch(Guard) {
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val bytes = com.opensolr.mail.data.Transfer.export(ctx, password)
+                    ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw java.io.IOException("not writable")
+                }
+                toast(R.string.export_done, store.all().size)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(R.string.export_failed, e.message ?: e.javaClass.simpleName)
+            } finally {
+                password.fill(' ')
+                transferBusy = false
+            }
+        }
+    }
+
+    /** The file at [uri] opened with [password] and taken in; the app then starts again with everything signed in. */
+    fun importAll(uri: Uri, password: CharArray) {
+        transferBusy = true
+        viewModelScope.launch(Guard) {
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException("not readable")
+                    com.opensolr.mail.data.Transfer.import(ctx, bytes, password)
+                }
+                // Every screen, the index and push start from what was imported.
+                val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+                    ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                if (launch != null) ctx.startActivity(launch)
+                Runtime.getRuntime().exit(0)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: com.opensolr.mail.data.Transfer.WrongPasswordException) {
+                toast(R.string.import_wrong_password)
+            } catch (e: com.opensolr.mail.data.Transfer.NotAnExportException) {
+                toast(R.string.import_not_export)
+            } catch (e: Exception) {
+                toast(R.string.import_failed, e.message ?: e.javaClass.simpleName)
+            } finally {
+                password.fill(' ')
+                transferBusy = false
+            }
+        }
+    }
+
     // ---------------- sign-in ----------------
 
     fun startOpensolrSignIn(context: Context) = OpensolrAuth.start(context, prefs)

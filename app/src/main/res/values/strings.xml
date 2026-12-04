@@ -471,4 +471,20 @@
     <string name="cmd_language">The language of a text and its sentiment.</string>
     <string name="cmd_translate">Translates a text: languages as codes (en-es), or only the target (es).</string>
     <string name="cmd_help">This list of commands.</string>
+    <string name="tool_export_all">Export all</string>
+    <string name="tool_import">Import</string>
+    <string name="export_title">Export all accounts</string>
+    <string name="export_text">Every Fastmail account with its sign-in, the Opensolr account and your settings go into one file, locked with this password. Import it on another phone or another version of the app and everything is signed in, no passwords asked. Fastmail renews a sign-in each time it is used, so after the import this phone may ask you to sign in to Fastmail again.</string>
+    <string name="import_title">Import accounts</string>
+    <string name="import_text">The password the file was exported with. The app starts again with every account signed in.</string>
+    <string name="transfer_password">Password</string>
+    <string name="transfer_password_again">Password again</string>
+    <string name="transfer_password_short">At least 8 characters</string>
+    <string name="transfer_password_differ">The two passwords differ</string>
+    <string name="export_done">Exported: %1$d accounts and the settings</string>
+    <string name="export_failed">Export failed: %1$s</string>
+    <string name="import_wrong_password">Wrong password for this file</string>
+    <string name="import_not_export">This file is not an Opensolr Mail export</string>
+    <string name="import_failed">Import failed: %1$s</string>
+    <string name="setup_import">Moving from another phone or version of the app? Import its export and every account is signed in.</string>
 </resources>

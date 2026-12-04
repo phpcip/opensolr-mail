@@ -461,4 +461,20 @@
     <string name="cmd_language">文本的语言和情感。</string>
     <string name="cmd_translate">翻译文本：语言代码 (en-es) 或仅目标语言 (es)。</string>
     <string name="cmd_help">此命令列表。</string>
+    <string name="tool_export_all">全部导出</string>
+    <string name="tool_import">导入</string>
+    <string name="export_title">导出所有账户</string>
+    <string name="export_text">所有 Fastmail 账户及其登录、Opensolr 账户和设置都放进一个文件，用这个密码加密。在另一部手机或另一个版本的应用中导入后，一切都已登录，无需密码。Fastmail 每次使用时都会更新登录，因此导入后这部手机可能需要重新登录 Fastmail。</string>
+    <string name="import_title">导入账户</string>
+    <string name="import_text">导出文件时使用的密码。应用将重新启动，所有账户均已登录。</string>
+    <string name="transfer_password">密码</string>
+    <string name="transfer_password_again">再次输入密码</string>
+    <string name="transfer_password_short">至少 8 个字符</string>
+    <string name="transfer_password_differ">两次密码不一致</string>
+    <string name="export_done">已导出：%1$d 个账户和设置</string>
+    <string name="export_failed">导出失败：%1$s</string>
+    <string name="import_wrong_password">此文件的密码错误</string>
+    <string name="import_not_export">此文件不是 Opensolr Mail 导出文件</string>
+    <string name="import_failed">导入失败：%1$s</string>
+    <string name="setup_import">从另一部手机或另一个版本的应用迁移？导入那里的导出文件，所有账户即已登录。</string>
 </resources>

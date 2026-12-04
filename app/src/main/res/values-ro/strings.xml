@@ -461,4 +461,20 @@
     <string name="cmd_language">Limba unui text și sentimentul lui.</string>
     <string name="cmd_translate">Traduce un text: limbile prin coduri (en-es) sau doar ținta (es).</string>
     <string name="cmd_help">Lista asta de comenzi.</string>
+    <string name="tool_export_all">Exportă tot</string>
+    <string name="tool_import">Importă</string>
+    <string name="export_title">Exportă toate conturile</string>
+    <string name="export_text">Toate conturile Fastmail cu autentificarea lor, contul Opensolr și setările intră într-un singur fișier, încuiat cu parola asta. Importat pe alt telefon sau în altă versiune a aplicației, totul e logat, fără parole. Fastmail reînnoiește autentificarea de fiecare dată când e folosită, așa că după import telefonul ăsta poate cere din nou logarea în Fastmail.</string>
+    <string name="import_title">Importă conturile</string>
+    <string name="import_text">Parola cu care a fost exportat fișierul. Aplicația pornește din nou cu toate conturile logate.</string>
+    <string name="transfer_password">Parola</string>
+    <string name="transfer_password_again">Parola din nou</string>
+    <string name="transfer_password_short">Minim 8 caractere</string>
+    <string name="transfer_password_differ">Parolele nu se potrivesc</string>
+    <string name="export_done">Exportat: %1$d conturi și setările</string>
+    <string name="export_failed">Exportul a eșuat: %1$s</string>
+    <string name="import_wrong_password">Parolă greșită pentru fișierul ăsta</string>
+    <string name="import_not_export">Fișierul nu e un export Opensolr Mail</string>
+    <string name="import_failed">Importul a eșuat: %1$s</string>
+    <string name="setup_import">Vii de pe alt telefon sau din altă versiune a aplicației? Importă exportul de acolo și toate conturile sunt logate.</string>
 </resources>

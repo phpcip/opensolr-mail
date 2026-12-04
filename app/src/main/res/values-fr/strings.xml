@@ -461,4 +461,20 @@
     <string name="cmd_language">La langue d\'un texte et son sentiment.</string>
     <string name="cmd_translate">Traduit un texte : langues en codes (en-es), ou la cible seule (es).</string>
     <string name="cmd_help">Cette liste de commandes.</string>
+    <string name="tool_export_all">Tout exporter</string>
+    <string name="tool_import">Importer</string>
+    <string name="export_title">Exporter tous les comptes</string>
+    <string name="export_text">Tous les comptes Fastmail avec leur connexion, le compte Opensolr et vos réglages vont dans un seul fichier, verrouillé par ce mot de passe. Importé sur un autre téléphone ou une autre version de l\'app, tout est connecté, sans mot de passe. Fastmail renouvelle une connexion à chaque usage : après l\'import, ce téléphone peut demander de se reconnecter à Fastmail.</string>
+    <string name="import_title">Importer les comptes</string>
+    <string name="import_text">Le mot de passe avec lequel le fichier a été exporté. L\'app redémarre avec tous les comptes connectés.</string>
+    <string name="transfer_password">Mot de passe</string>
+    <string name="transfer_password_again">Mot de passe à nouveau</string>
+    <string name="transfer_password_short">Au moins 8 caractères</string>
+    <string name="transfer_password_differ">Les mots de passe diffèrent</string>
+    <string name="export_done">Exporté : %1$d comptes et les réglages</string>
+    <string name="export_failed">Échec de l\'export : %1$s</string>
+    <string name="import_wrong_password">Mauvais mot de passe pour ce fichier</string>
+    <string name="import_not_export">Ce fichier n\'est pas un export Opensolr Mail</string>
+    <string name="import_failed">Échec de l\'import : %1$s</string>
+    <string name="setup_import">Vous venez d\'un autre téléphone ou d\'une autre version de l\'app ? Importez son export et tous les comptes sont connectés.</string>
 </resources>

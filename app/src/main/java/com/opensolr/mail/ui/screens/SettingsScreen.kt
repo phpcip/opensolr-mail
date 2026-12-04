@@ -162,6 +162,8 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 Spacer(Modifier.height(12.dp))
                 ToolRow(listOf(Tool(R.drawable.ic_add, stringResource(R.string.tool_add_account)) { vm.startFastmailSignIn(context) }))
+                Spacer(Modifier.height(10.dp))
+                com.opensolr.mail.ui.TransferTools(vm, export = accounts.isNotEmpty() || vm.signedIn)
                 accounts.firstOrNull { it.key == confirmRemove }?.let { a ->
                     ConfirmDialog(stringResource(R.string.remove), a.username, stringResource(R.string.remove), { confirmRemove = null }) { confirmRemove = null; vm.removeAccount(a) }
                 }

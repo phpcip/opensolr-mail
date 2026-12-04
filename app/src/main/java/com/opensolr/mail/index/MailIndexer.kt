@@ -697,6 +697,7 @@ class MailIndexer(private val context: Context) {
         val prepared = prepareBatch(jmap, solr, account, ids, boxes, notes, fresh)
         writeBatch(solr, embedBatch(name, prepared))
         db.indexDone(account.key, ids, MailSync.OP_UPSERT)
+        touched = true
     }
 
     /**
@@ -744,8 +745,9 @@ class MailIndexer(private val context: Context) {
         for (i in 0 until list.length()) {
             val o = list.getJSONObject(i)
             val m = MailSync.parseHeader(acc, o)
-            found += m.id
+            // A message that lies only in Notes is not indexed: a document it had from before goes, like one no longer at Fastmail.
             if (notes != null && m.mailboxIds.all { it == notes.id }) continue
+            found += m.id
             entries += m to MailSync.parseBody(o)
         }
         // Only messages with a subject or a body get a vector; an empty one is sent nothing, not a placeholder.
