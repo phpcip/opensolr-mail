@@ -30,6 +30,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // an import laid out but not yet in place (the app was closed before it could be): it goes in first
+        if (com.opensolr.mail.data.Transfer.staged(this)) {
+            startActivity(android.content.Intent(this, RestoreActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            Runtime.getRuntime().exit(0)
+            return
+        }
         enableEdgeToEdge()
         AppText.init(this)
         setContent { OpensolrTheme { AppRoot(vm) } }

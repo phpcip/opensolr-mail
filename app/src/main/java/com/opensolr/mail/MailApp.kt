@@ -6,6 +6,8 @@ import com.opensolr.mail.sync.Notifier
 class MailApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // the process that puts an import in place opens nothing of the app
+        if (RestoreActivity.isRestoreProcess()) return
         AppText.init(this)
         com.opensolr.mail.ui.Haptics.enabled = com.opensolr.mail.data.AppPrefs(this).haptics
         Notifier.ensureChannels(this)

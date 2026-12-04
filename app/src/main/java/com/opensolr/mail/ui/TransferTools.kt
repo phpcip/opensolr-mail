@@ -59,6 +59,14 @@ fun TransferTools(vm: AppViewModel, export: Boolean = true) {
         Tool(R.drawable.ic_import, stringResource(R.string.tool_import), enabled = !vm.transferBusy) { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) },
     ))
 
+    if (vm.transferBusy) {
+        Spacer(Modifier.height(10.dp))
+        Text(
+            stringResource(R.string.transfer_progress, String.format(Locale.US, "%,.1f", vm.transferBytes / 1_048_576.0)),
+            style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.accent,
+        )
+    }
+
     when (asking) {
         "export" -> PasswordPanel(
             title = stringResource(R.string.export_title),
@@ -69,7 +77,7 @@ fun TransferTools(vm: AppViewModel, export: Boolean = true) {
         ) { pw ->
             asking = null
             exportPassword = pw
-            save.launch("opensolr-mail-accounts-" + SimpleDateFormat("MM-dd-yyyy", Locale.US).format(Date()) + ".json")
+            save.launch("opensolr-mail-export-" + SimpleDateFormat("MM-dd-yyyy", Locale.US).format(Date()) + ".json")
         }
         "import" -> PasswordPanel(
             title = stringResource(R.string.import_title),

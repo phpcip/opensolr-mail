@@ -2,152 +2,376 @@ package com.opensolr.mail.data
 
 import android.content.Context
 import android.util.Base64
-import com.opensolr.mail.net.OpensolrApi
+import android.util.JsonReader
+import android.util.JsonToken
+import android.util.JsonWriter
+import java.io.File
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.io.OutputStreamWriter
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
- * Every login and setting of the app in one file, sealed with a password of the reader's choosing, so another phone or
- * another build of the app starts signed in: Fastmail accounts with their tokens, the Opensolr session, the settings.
+ * The whole state of the app in one JSON file sealed with the reader's password: every settings file, every database,
+ * every file the app keeps, every account and token. Imported, it is put back as it was and the app starts on it.
+ *
+ * The file: {"format","v","kdf","iter","salt","nonce","data":[segments]}. Each segment is up to 1 MiB of the inner JSON,
+ * AES-256-GCM, its IV the nonce and its number, the last one marked in its authenticated data, so nothing can be cut off
+ * or reordered unseen. Both ways run as streams: memory stays small whatever the size of the mail.
  */
 object Transfer {
 
     class WrongPasswordException : Exception()
     class NotAnExportException : Exception()
 
-    /** What an import brought in. */
-    data class Imported(val accounts: Int, val opensolr: Boolean)
-
     private const val FORMAT = "opensolr-mail-export"
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val ITERATIONS = 310_000
-    private const val SALT_BYTES = 16
-    private const val IV_BYTES = 12
+    private const val SEGMENT = 1 shl 20
+    private const val CHUNK = 256 * 1024
     private const val TAG_BITS = 128
 
-    /** Settings of this phone that never travel: its identity, its session, its index connection and per-screen state. */
-    private val LOCAL_ONLY = setOf(
-        "email", "api_key", "device_id", "index_name", "index_conn", "chosen_index", "device_key", "device_id_current",
-        "account_limits", "vector_allowed", "embed_paused_until", "last_update_check", "index_stopped", "mail_chat",
-    )
-    private val LOCAL_PREFIXES = listOf("pending_", "scroll_")
+    /** Where an import waits, beside the app's data, until the app is closed and it can take the data's place. */
+    const val STAGING = "restore_staging"
+    private const val READY = "ready"
 
-    /** The sealed file for [password]. */
-    fun export(context: Context, password: CharArray): ByteArray {
-        val store = AccountStore.get(context)
-        val prefs = AppPrefs(context)
-        val accounts = JSONArray()
-        store.all().forEach { a ->
-            val refresh = store.refreshToken(a.key) ?: return@forEach
-            val access = store.accessToken(a.key)
-            accounts.put(a.toJson().put("refresh_token", refresh).put("access_token", access?.first.orEmpty()).put("access_expires", access?.second ?: 0L))
-        }
-        val opensolr = if (prefs.signedIn) JSONObject().put("email", prefs.email).put("api_key", prefs.apiKey) else null
-        val settings = JSONObject()
-        context.getSharedPreferences("opensolr_mail", Context.MODE_PRIVATE).all.forEach { (k, v) ->
-            if (k in LOCAL_ONLY || LOCAL_PREFIXES.any { k.startsWith(it) } || v == null) return@forEach
-            val typed = when (v) {
-                is String -> JSONObject().put("t", "s").put("v", v)
-                is Boolean -> JSONObject().put("t", "b").put("v", v)
-                is Int -> JSONObject().put("t", "i").put("v", v)
-                is Long -> JSONObject().put("t", "l").put("v", v)
-                is Float -> JSONObject().put("t", "f").put("v", v.toDouble())
-                is Set<*> -> JSONObject().put("t", "ss").put("v", JSONArray(v.filterIsInstance<String>()))
-                else -> null
-            }
-            typed?.let { settings.put(k, it) }
-        }
-        val plain = JSONObject()
-            .put("accounts", accounts)
-            .put("opensolr", opensolr ?: JSONObject.NULL)
-            .put("settings", settings)
-            .put("exported_at", System.currentTimeMillis())
-            .toString().toByteArray(Charsets.UTF_8)
+    /** Not the app's state: the system's compiled code, the native libraries, and an import waiting to be applied. */
+    private val NOT_STATE = setOf("code_cache", "lib", STAGING)
 
+    private fun dataDir(context: Context) = File(context.applicationInfo.dataDir)
+
+    /** Everything, sealed with [password], written to [out]; [progress] gets the bytes read so far. */
+    fun export(context: Context, out: OutputStream, password: CharArray, progress: (Long) -> Unit) {
+        // The mail database written through to its main file, so the copy holds every change.
+        runCatching { MailDb.get(context).writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { it.moveToFirst() } }
         val random = SecureRandom()
-        val salt = ByteArray(SALT_BYTES).also { random.nextBytes(it) }
-        val iv = ByteArray(IV_BYTES).also { random.nextBytes(it) }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, keyOf(password, salt, ITERATIONS), GCMParameterSpec(TAG_BITS, iv))
-        cipher.updateAAD(FORMAT.toByteArray(Charsets.UTF_8))
-        val sealed = cipher.doFinal(plain)
-        return JSONObject()
-            .put("format", FORMAT).put("v", VERSION)
-            .put("kdf", "PBKDF2WithHmacSHA256").put("iter", ITERATIONS)
-            .put("salt", b64(salt)).put("iv", b64(iv)).put("data", b64(sealed))
-            .toString().toByteArray(Charsets.UTF_8)
-    }
+        val salt = ByteArray(16).also { random.nextBytes(it) }
+        val nonce = ByteArray(8).also { random.nextBytes(it) }
+        val key = keyOf(password, salt, ITERATIONS)
+        val outer = JsonWriter(OutputStreamWriter(out, Charsets.UTF_8))
+        outer.beginObject()
+        outer.name("format").value(FORMAT).name("v").value(VERSION.toLong())
+        outer.name("kdf").value("PBKDF2WithHmacSHA256").name("iter").value(ITERATIONS.toLong())
+        outer.name("salt").value(b64(salt)).name("nonce").value(b64(nonce)).name("segment").value(SEGMENT.toLong())
+        outer.name("data").beginArray()
+        val sealed = SegmentOutput(outer, key, nonce)
+        val inner = JsonWriter(OutputStreamWriter(sealed, Charsets.UTF_8))
+        var done = 0L
+        inner.beginObject()
+        inner.name("app_version").value(com.opensolr.mail.BuildConfig.VERSION_NAME)
+        inner.name("exported_at").value(System.currentTimeMillis())
 
-    /** Opens [file] with [password] and takes in what it holds; the Opensolr session gets this phone's own key. */
-    suspend fun import(context: Context, file: ByteArray, password: CharArray): Imported {
-        val env = runCatching { JSONObject(String(file, Charsets.UTF_8)) }.getOrNull()
-        if (env == null || env.optString("format") != FORMAT || env.optInt("v") != VERSION) throw NotAnExportException()
-        val plain = try {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, keyOf(password, unb64(env.getString("salt")), env.getInt("iter").coerceIn(100_000, 2_000_000)), GCMParameterSpec(TAG_BITS, unb64(env.getString("iv"))))
-            cipher.updateAAD(FORMAT.toByteArray(Charsets.UTF_8))
-            cipher.doFinal(unb64(env.getString("data")))
-        } catch (e: javax.crypto.AEADBadTagException) {
-            throw WrongPasswordException()
+        // Settings files as typed values: what the Keystore sealed goes out open, to be sealed again by the phone it lands on.
+        inner.name("prefs").beginObject()
+        File(dataDir(context), "shared_prefs").listFiles { f -> f.isFile && f.name.endsWith(".xml") }?.sortedBy { it.name }?.forEach { f ->
+            val name = f.name.removeSuffix(".xml")
+            inner.name(name).beginObject()
+            context.getSharedPreferences(name, Context.MODE_PRIVATE).all.forEach { (k, v) ->
+                if (v == null) return@forEach
+                inner.name(k).beginObject()
+                when (v) {
+                    is String -> {
+                        val open = SecureStore.decrypt(v)
+                        if (open != null) inner.name("t").value("sealed").name("v").value(open) else inner.name("t").value("s").name("v").value(v)
+                    }
+                    is Boolean -> inner.name("t").value("b").name("v").value(v)
+                    is Int -> inner.name("t").value("i").name("v").value(v.toLong())
+                    is Long -> inner.name("t").value("l").name("v").value(v)
+                    is Float -> inner.name("t").value("f").name("v").value(v.toDouble())
+                    is Set<*> -> { inner.name("t").value("ss").name("v").beginArray(); v.filterIsInstance<String>().forEach { inner.value(it) }; inner.endArray() }
+                    else -> inner.name("t").value("s").name("v").value(v.toString())
+                }
+                inner.endObject()
+            }
+            inner.endObject()
         }
-        val o = JSONObject(String(plain, Charsets.UTF_8))
+        inner.endObject()
 
-        val sp = context.getSharedPreferences("opensolr_mail", Context.MODE_PRIVATE).edit()
-        o.optJSONObject("settings")?.let { s ->
-            s.keys().forEach { k ->
-                if (k in LOCAL_ONLY || LOCAL_PREFIXES.any { k.startsWith(it) }) return@forEach
-                val e = s.optJSONObject(k) ?: return@forEach
-                when (e.optString("t")) {
-                    "s" -> sp.putString(k, e.optString("v"))
-                    "b" -> sp.putBoolean(k, e.optBoolean("v"))
-                    "i" -> sp.putInt(k, e.optInt("v"))
-                    "l" -> sp.putLong(k, e.optLong("v"))
-                    "f" -> sp.putFloat(k, e.optDouble("v").toFloat())
-                    "ss" -> sp.putStringSet(k, e.optJSONArray("v")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet())
+        // Every other file of the app, byte for byte.
+        inner.name("files").beginArray()
+        val root = dataDir(context)
+        val buf = ByteArray(CHUNK)
+        filesOf(root).forEach { f ->
+            inner.beginObject()
+            inner.name("path").value(f.relativeTo(root).path)
+            inner.name("chunks").beginArray()
+            f.inputStream().use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    inner.value(Base64.encodeToString(buf, 0, n, Base64.NO_WRAP))
+                    done += n
+                    progress(done)
                 }
             }
+            inner.endArray()
+            inner.endObject()
         }
-        sp.commit()
+        inner.endArray()
+        inner.endObject()
+        inner.flush()
+        sealed.finish()
+        outer.endArray()
+        outer.endObject()
+        outer.flush()
+    }
 
-        val store = AccountStore.get(context)
-        var count = 0
-        val list = o.optJSONArray("accounts") ?: JSONArray()
-        for (i in 0 until list.length()) {
-            val j = list.getJSONObject(i)
-            val refresh = j.optString("refresh_token")
-            val incoming = MailAccount.fromJson(j)
-            if (refresh.isBlank() || incoming.key.isBlank()) continue
-            val existing = store.all().firstOrNull { it.username.equals(incoming.username, true) && it.jmapAccountId == incoming.jmapAccountId }
-            // Push is this phone's own: the subscription is made again here.
-            val account = incoming.copy(
-                key = existing?.key ?: incoming.key,
-                pushSubscriptionId = "", pushExpires = 0L, pushVerified = false, pushCreated = 0L,
-            )
-            store.saveTokens(account.key, refresh, j.optString("access_token"), j.optLong("access_expires"))
-            store.put(account)
-            count++
+    /**
+     * Opens the file with [password] and lays its whole content out beside the app's data. Nothing of the app changes
+     * here: [applyStaged] puts it in place once the app is closed.
+     */
+    fun stage(context: Context, input: InputStream, password: CharArray, progress: (Long) -> Unit) {
+        val staging = File(dataDir(context), STAGING)
+        staging.deleteRecursively()
+        staging.mkdirs()
+        try {
+            val outer = JsonReader(InputStreamReader(input, Charsets.UTF_8))
+            outer.beginObject()
+            var salt: ByteArray? = null
+            var nonce: ByteArray? = null
+            var iter = 0
+            var format = ""
+            var version = 0
+            while (outer.hasNext()) {
+                when (outer.nextName()) {
+                    "format" -> format = outer.nextString()
+                    "v" -> version = outer.nextInt()
+                    "iter" -> iter = outer.nextInt()
+                    "salt" -> salt = unb64(outer.nextString())
+                    "nonce" -> nonce = unb64(outer.nextString())
+                    "data" -> {
+                        if (format != FORMAT || version != VERSION || salt == null || nonce == null) throw NotAnExportException()
+                        val key = keyOf(password, salt, iter.coerceIn(100_000, 2_000_000))
+                        outer.beginArray()
+                        val plain = SegmentInput(outer, key, nonce)
+                        readInner(JsonReader(InputStreamReader(plain, Charsets.UTF_8)), staging, progress)
+                        if (!plain.complete()) throw NotAnExportException()
+                        outer.endArray()
+                    }
+                    else -> outer.skipValue()
+                }
+            }
+            File(staging, READY).writeText("1")
+        } catch (e: Exception) {
+            staging.deleteRecursively()
+            if (e is java.io.IOException && e.cause is WrongPasswordException) throw WrongPasswordException()
+            if (e is java.io.IOException && e.cause is NotAnExportException) throw NotAnExportException()
+            if (e is IllegalStateException || e is java.io.EOFException || e is android.util.MalformedJsonException) throw NotAnExportException()
+            throw e
         }
+    }
 
-        var opensolr = false
-        o.optJSONObject("opensolr")?.let { s ->
-            val email = s.optString("email")
-            val key = s.optString("api_key")
-            if (email.isNotBlank() && key.isNotBlank()) {
-                val prefs = AppPrefs(context)
-                // The key of the phone it came from, traded at once for this phone's own, listed under Account > Devices.
-                prefs.saveSession(email, key, deviceKey = false)
-                runCatching { OpensolrApi(prefs).upgradeToDeviceKey() }
-                opensolr = prefs.signedIn
+    private fun readInner(r: JsonReader, staging: File, progress: (Long) -> Unit) {
+        val files = File(staging, "data")
+        var done = 0L
+        r.beginObject()
+        while (r.hasNext()) {
+            when (r.nextName()) {
+                "prefs" -> {
+                    // kept as the file had them: small, written out as one JSON
+                    val w = JsonWriter(File(staging, "prefs.json").bufferedWriter())
+                    copyJson(r, w)
+                    w.close()
+                }
+                "files" -> {
+                    r.beginArray()
+                    while (r.hasNext()) {
+                        r.beginObject()
+                        var path = ""
+                        while (r.hasNext()) {
+                            when (r.nextName()) {
+                                "path" -> path = r.nextString()
+                                "chunks" -> {
+                                    val target = safeTarget(files, path)
+                                    target.parentFile?.mkdirs()
+                                    target.outputStream().use { o ->
+                                        r.beginArray()
+                                        while (r.hasNext()) {
+                                            val bytes = unb64(r.nextString())
+                                            o.write(bytes)
+                                            done += bytes.size
+                                            progress(done)
+                                        }
+                                        r.endArray()
+                                    }
+                                }
+                                else -> r.skipValue()
+                            }
+                        }
+                        r.endObject()
+                    }
+                    r.endArray()
+                }
+                else -> r.skipValue()
             }
         }
-        return Imported(count, opensolr)
+        r.endObject()
     }
+
+    /** True when an import is laid out and waiting for the app to close. */
+    fun staged(context: Context): Boolean = File(File(dataDir(context), STAGING), READY).isFile
+
+    /**
+     * Puts a staged import in place of the app's data: everything the app had goes, everything from the file comes, and
+     * what the Keystore sealed is sealed again with this phone's key. Run only while the app itself is closed.
+     */
+    fun applyStaged(context: Context) {
+        val root = dataDir(context)
+        val staging = File(root, STAGING)
+        if (!File(staging, READY).isFile) return
+        root.listFiles()?.forEach { if (it.name !in NOT_STATE) it.deleteRecursively() }
+        val files = File(staging, "data")
+        files.listFiles()?.forEach { top ->
+            if (top.name in NOT_STATE || top.name == "shared_prefs") return@forEach
+            val dest = File(root, top.name)
+            if (!top.renameTo(dest)) { top.copyRecursively(dest, overwrite = true); top.deleteRecursively() }
+        }
+        val prefsFile = File(staging, "prefs.json")
+        if (prefsFile.isFile) {
+            val all = org.json.JSONObject(prefsFile.readText())
+            all.keys().forEach { name ->
+                val values = all.getJSONObject(name)
+                val e = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+                values.keys().forEach { k ->
+                    val o = values.getJSONObject(k)
+                    when (o.optString("t")) {
+                        "sealed" -> e.putString(k, SecureStore.encrypt(o.getString("v")))
+                        "s" -> e.putString(k, o.getString("v"))
+                        "b" -> e.putBoolean(k, o.getBoolean("v"))
+                        "i" -> e.putInt(k, o.getInt("v"))
+                        "l" -> e.putLong(k, o.getLong("v"))
+                        "f" -> e.putFloat(k, o.getDouble("v").toFloat())
+                        "ss" -> e.putStringSet(k, o.getJSONArray("v").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() })
+                    }
+                }
+                e.commit()
+            }
+        }
+        staging.deleteRecursively()
+    }
+
+    /** Every regular file under the app's data, but its settings files (sent typed) and what is not state. */
+    private fun filesOf(root: File): List<File> {
+        val out = ArrayList<File>()
+        fun walk(dir: File) {
+            dir.listFiles()?.sortedBy { it.name }?.forEach { f ->
+                if (java.nio.file.Files.isSymbolicLink(f.toPath())) return@forEach
+                if (dir == root && (f.name in NOT_STATE || f.name == "shared_prefs")) return@forEach
+                if (f.isDirectory) walk(f) else if (f.isFile) out += f
+            }
+        }
+        walk(root)
+        return out
+    }
+
+    /** A path from the file, kept inside [base]: nothing absolute, nothing climbing out. */
+    private fun safeTarget(base: File, path: String): File {
+        val t = File(base, path).canonicalFile
+        if (path.isBlank() || path.startsWith("/") || !t.path.startsWith(base.canonicalPath + File.separator)) throw NotAnExportException()
+        return t
+    }
+
+    private fun copyJson(r: JsonReader, w: JsonWriter) {
+        when (r.peek()) {
+            JsonToken.BEGIN_OBJECT -> { r.beginObject(); w.beginObject(); while (r.hasNext()) { w.name(r.nextName()); copyJson(r, w) }; r.endObject(); w.endObject() }
+            JsonToken.BEGIN_ARRAY -> { r.beginArray(); w.beginArray(); while (r.hasNext()) copyJson(r, w); r.endArray(); w.endArray() }
+            JsonToken.STRING -> w.value(r.nextString())
+            JsonToken.NUMBER -> w.value(java.math.BigDecimal(r.nextString()))
+            JsonToken.BOOLEAN -> w.value(r.nextBoolean())
+            JsonToken.NULL -> { r.nextNull(); w.nullValue() }
+            else -> r.skipValue()
+        }
+    }
+
+    /** The inner JSON cut into sealed segments, each one a string of the outer "data" array. */
+    private class SegmentOutput(private val outer: JsonWriter, private val key: SecretKeySpec, private val nonce: ByteArray) : OutputStream() {
+        private val buf = ByteArray(SEGMENT)
+        private var used = 0
+        private var index = 0
+
+        override fun write(b: Int) {
+            if (used == SEGMENT) emit(false)
+            buf[used++] = b.toByte()
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            var o = off
+            var left = len
+            while (left > 0) {
+                if (used == SEGMENT) emit(false)
+                val n = minOf(left, SEGMENT - used)
+                System.arraycopy(b, o, buf, used, n)
+                used += n; o += n; left -= n
+            }
+        }
+
+        /** The last segment, marked as the last. */
+        fun finish() = emit(true)
+
+        private fun emit(last: Boolean) {
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(TAG_BITS, ivOf(nonce, index)))
+            c.updateAAD(aadOf(index, last))
+            outer.value(b64(c.doFinal(buf, 0, used)))
+            index++
+            used = 0
+        }
+    }
+
+    /** The segments opened one after the other, as one stream of the inner JSON. */
+    private class SegmentInput(private val outer: JsonReader, private val key: SecretKeySpec, private val nonce: ByteArray) : InputStream() {
+        private var cur = ByteArray(0)
+        private var pos = 0
+        private var index = 0
+        private var lastSeen = false
+
+        fun complete() = lastSeen && !outer.hasNext()
+
+        override fun read(): Int {
+            if (!fill()) return -1
+            return cur[pos++].toInt() and 0xFF
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            if (!fill()) return -1
+            val n = minOf(len, cur.size - pos)
+            System.arraycopy(cur, pos, b, off, n)
+            pos += n
+            return n
+        }
+
+        private fun fill(): Boolean {
+            while (pos >= cur.size) {
+                if (lastSeen || !outer.hasNext()) return false
+                val sealed = unb64(outer.nextString())
+                val plain = open(sealed, false) ?: open(sealed, true)?.also { lastSeen = true }
+                    ?: throw java.io.IOException(if (index == 0) WrongPasswordException() else NotAnExportException())
+                index++
+                cur = plain
+                pos = 0
+            }
+            return true
+        }
+
+        private fun open(sealed: ByteArray, last: Boolean): ByteArray? = try {
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, ivOf(nonce, index)))
+            c.updateAAD(aadOf(index, last))
+            c.doFinal(sealed)
+        } catch (e: javax.crypto.AEADBadTagException) {
+            null
+        }
+    }
+
+    private fun ivOf(nonce: ByteArray, index: Int) = nonce + byteArrayOf((index ushr 24).toByte(), (index ushr 16).toByte(), (index ushr 8).toByte(), index.toByte())
+    private fun aadOf(index: Int, last: Boolean) = "$FORMAT:$index:${if (last) "last" else "more"}".toByteArray(Charsets.UTF_8)
 
     private fun keyOf(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {
         val spec = PBEKeySpec(password, salt, iterations, 256)

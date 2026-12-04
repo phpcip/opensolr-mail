@@ -463,18 +463,22 @@
     <string name="cmd_help">このコマンド一覧。</string>
     <string name="tool_export_all">すべてエクスポート</string>
     <string name="tool_import">インポート</string>
-    <string name="export_title">すべてのアカウントをエクスポート</string>
-    <string name="export_text">Fastmail のすべてのアカウントとそのサインイン、Opensolr アカウント、設定を、このパスワードで保護した 1 つのファイルにまとめます。別の端末や別のバージョンのアプリでインポートすると、パスワードなしですべてサインイン済みになります。Fastmail は使うたびにサインインを更新するため、インポート後にこの端末で Fastmail への再サインインを求められることがあります。</string>
-    <string name="import_title">アカウントをインポート</string>
-    <string name="import_text">ファイルをエクスポートしたときのパスワード。アプリはすべてのアカウントにサインインした状態で再起動します。</string>
+    <string name="export_title">すべてエクスポート</string>
+    <string name="export_text">アプリが保持するすべてを、このパスワードで保護した 1 つの JSON ファイルにまとめます。パスワードがないとファイルは開けず、パスワードは復元できません。</string>
+    <string name="import_title">すべてインポート</string>
+    <string name="import_text">ファイルをエクスポートしたときのパスワード。アプリが現在保持するすべてがファイルの内容に置き換わり、アプリはその状態で再起動します。</string>
     <string name="transfer_password">パスワード</string>
     <string name="transfer_password_again">パスワード（確認）</string>
     <string name="transfer_password_short">8 文字以上</string>
     <string name="transfer_password_differ">パスワードが一致しません</string>
-    <string name="export_done">エクスポート完了：%1$d 件のアカウントと設定</string>
+    <string name="export_done">エクスポート完了：アプリ全体がファイルに入りました</string>
     <string name="export_failed">エクスポートに失敗しました：%1$s</string>
     <string name="import_wrong_password">このファイルのパスワードが違います</string>
     <string name="import_not_export">このファイルは Opensolr Mail のエクスポートではありません</string>
     <string name="import_failed">インポートに失敗しました：%1$s</string>
     <string name="setup_import">別の端末や別のバージョンのアプリから移行しますか？そのエクスポートをインポートすると、すべてのアカウントがサインイン済みになります。</string>
+    <string name="zone_backup">バックアップ</string>
+    <string name="backup_text">アプリ全体を、あなたが選んだパスワードで保護した 1 つのファイルにまとめます。Fastmail のすべてのアカウントとサインイン、Opensolr アカウント、すべての設定、端末に保存されたメール、メモ、下書き、すべてです。別の端末や別のバージョンのアプリでインポートすると、パスワードなしでここと同じ状態になります。</string>
+    <string name="transfer_progress">処理中… %1$s MB</string>
+    <string name="import_applying">インポートを反映しています…</string>
 </resources>

@@ -473,18 +473,22 @@
     <string name="cmd_help">This list of commands.</string>
     <string name="tool_export_all">Export all</string>
     <string name="tool_import">Import</string>
-    <string name="export_title">Export all accounts</string>
-    <string name="export_text">Every Fastmail account with its sign-in, the Opensolr account and your settings go into one file, locked with this password. Import it on another phone or another version of the app and everything is signed in, no passwords asked. Fastmail renews a sign-in each time it is used, so after the import this phone may ask you to sign in to Fastmail again.</string>
-    <string name="import_title">Import accounts</string>
-    <string name="import_text">The password the file was exported with. The app starts again with every account signed in.</string>
+    <string name="export_title">Export everything</string>
+    <string name="export_text">Everything the app holds goes into one JSON file, locked with this password. Without the password the file cannot be opened, and the password cannot be recovered.</string>
+    <string name="import_title">Import everything</string>
+    <string name="import_text">The password the file was exported with. Everything the app holds now is replaced by the file, then the app starts again on it.</string>
     <string name="transfer_password">Password</string>
     <string name="transfer_password_again">Password again</string>
     <string name="transfer_password_short">At least 8 characters</string>
     <string name="transfer_password_differ">The two passwords differ</string>
-    <string name="export_done">Exported: %1$d accounts and the settings</string>
+    <string name="export_done">Exported: the whole app is in the file</string>
     <string name="export_failed">Export failed: %1$s</string>
     <string name="import_wrong_password">Wrong password for this file</string>
     <string name="import_not_export">This file is not an Opensolr Mail export</string>
     <string name="import_failed">Import failed: %1$s</string>
     <string name="setup_import">Moving from another phone or version of the app? Import its export and every account is signed in.</string>
+    <string name="zone_backup">Backup</string>
+    <string name="backup_text">The whole app in one file, locked with a password of your choosing: every Fastmail account with its sign-in, the Opensolr account, every setting, the mail kept on this phone, notes, drafts, everything. Import it on another phone or another version of the app and it is exactly as it is here, no passwords asked.</string>
+    <string name="transfer_progress">Working… %1$s MB</string>
+    <string name="import_applying">Putting the import in place…</string>
 </resources>

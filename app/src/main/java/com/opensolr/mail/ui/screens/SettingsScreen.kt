@@ -95,9 +95,17 @@ fun SettingsScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().verticalScroll(settingsScroll).padding(horizontal = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { ScreenHeader(stringResource(R.string.settings), onBack = { vm.back() }) }
-            val allZones = setOf("updates", "accounts", "opensolr", "index", "preferences", "pref_signature", "pref_search", "pref_reading", "pref_feedback", "pref_swipes", "pref_language")
+            val allZones = setOf("backup", "updates", "accounts", "opensolr", "index", "preferences", "pref_signature", "pref_search", "pref_reading", "pref_feedback", "pref_swipes", "pref_language")
             val anyOpen = allZones.any { it in open }
             com.opensolr.mail.ui.IconBtn(if (anyOpen) R.drawable.ic_collapse_all else R.drawable.ic_expand_all, { vm.setKeySet("settings_zones", if (anyOpen) emptySet() else allZones) })
+        }
+
+        Zone(stringResource(R.string.zone_backup), 0, "backup" in open, { vm.toggleZone("backup") }) {
+            Column {
+                Text(stringResource(R.string.backup_text), style = MaterialTheme.typography.bodyMedium, color = p.muted)
+                Spacer(Modifier.height(12.dp))
+                com.opensolr.mail.ui.TransferTools(vm)
+            }
         }
 
         Zone(stringResource(R.string.zone_updates), if (vm.update != null) 1 else 0, "updates" in open, { vm.toggleZone("updates") }) {
@@ -162,8 +170,6 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 Spacer(Modifier.height(12.dp))
                 ToolRow(listOf(Tool(R.drawable.ic_add, stringResource(R.string.tool_add_account)) { vm.startFastmailSignIn(context) }))
-                Spacer(Modifier.height(10.dp))
-                com.opensolr.mail.ui.TransferTools(vm, export = accounts.isNotEmpty() || vm.signedIn)
                 accounts.firstOrNull { it.key == confirmRemove }?.let { a ->
                     ConfirmDialog(stringResource(R.string.remove), a.username, stringResource(R.string.remove), { confirmRemove = null }) { confirmRemove = null; vm.removeAccount(a) }
                 }

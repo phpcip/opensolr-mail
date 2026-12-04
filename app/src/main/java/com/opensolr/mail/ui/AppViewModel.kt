@@ -286,21 +286,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toast(id: Int, vararg args: Any) { message = ctx.getString(id, *args) }
 
-    // ---------------- export / import of every login ----------------
+    // ---------------- export / import of the whole app ----------------
 
-    /** An export or import at work: the dialogs wait on it. */
+    /** An export or import at work: the tools wait on it. */
     var transferBusy by mutableStateOf(false)
 
-    /** Every account, token and setting, sealed with [password], written to [uri]. */
+    /** Bytes of the app's data written out or read back so far, while one runs. */
+    var transferBytes by mutableStateOf(0L)
+
+    /** The whole state of the app, sealed with [password], written to [uri]. */
     fun exportAll(uri: Uri, password: CharArray) {
         transferBusy = true
+        transferBytes = 0
         viewModelScope.launch(Guard) {
             try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val bytes = com.opensolr.mail.data.Transfer.export(ctx, password)
-                    ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw java.io.IOException("not writable")
+                    (ctx.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("not writable")).buffered().use { out ->
+                        com.opensolr.mail.data.Transfer.export(ctx, out, password) { transferBytes = it }
+                    }
                 }
-                toast(R.string.export_done, store.all().size)
+                toast(R.string.export_done)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -312,19 +317,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The file at [uri] opened with [password] and taken in; the app then starts again with everything signed in. */
+    /** The file at [uri] opened with [password] and laid out; the app then closes and starts again on it. */
     fun importAll(uri: Uri, password: CharArray) {
         transferBusy = true
+        transferBytes = 0
         viewModelScope.launch(Guard) {
             try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException("not readable")
-                    com.opensolr.mail.data.Transfer.import(ctx, bytes, password)
+                    (ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("not readable")).buffered().use { input ->
+                        com.opensolr.mail.data.Transfer.stage(ctx, input, password) { transferBytes = it }
+                    }
                 }
-                // Every screen, the index and push start from what was imported.
-                val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-                    ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                if (launch != null) ctx.startActivity(launch)
+                // the data is replaced by another process once this one is gone, then the app starts on it
+                ctx.startActivity(android.content.Intent(ctx, com.opensolr.mail.RestoreActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 Runtime.getRuntime().exit(0)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

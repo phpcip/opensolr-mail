@@ -463,18 +463,22 @@
     <string name="cmd_help">Esta lista de comandos.</string>
     <string name="tool_export_all">Exportar todo</string>
     <string name="tool_import">Importar</string>
-    <string name="export_title">Exportar todas las cuentas</string>
-    <string name="export_text">Todas las cuentas de Fastmail con su inicio de sesión, la cuenta de Opensolr y tus ajustes van a un solo archivo, cerrado con esta contraseña. Al importarlo en otro teléfono u otra versión de la app, todo queda conectado, sin contraseñas. Fastmail renueva el inicio de sesión cada vez que se usa, así que tras la importación este teléfono puede pedir entrar de nuevo en Fastmail.</string>
-    <string name="import_title">Importar cuentas</string>
-    <string name="import_text">La contraseña con la que se exportó el archivo. La app se reinicia con todas las cuentas conectadas.</string>
+    <string name="export_title">Exportar todo</string>
+    <string name="export_text">Todo lo que guarda la app va a un solo archivo JSON, cerrado con esta contraseña. Sin la contraseña el archivo no se puede abrir, y la contraseña no se puede recuperar.</string>
+    <string name="import_title">Importar todo</string>
+    <string name="import_text">La contraseña con la que se exportó el archivo. Todo lo que guarda la app ahora se sustituye por el archivo y la app se reinicia con él.</string>
     <string name="transfer_password">Contraseña</string>
     <string name="transfer_password_again">Repite la contraseña</string>
     <string name="transfer_password_short">Al menos 8 caracteres</string>
     <string name="transfer_password_differ">Las contraseñas no coinciden</string>
-    <string name="export_done">Exportado: %1$d cuentas y los ajustes</string>
+    <string name="export_done">Exportado: toda la app está en el archivo</string>
     <string name="export_failed">Error al exportar: %1$s</string>
     <string name="import_wrong_password">Contraseña incorrecta para este archivo</string>
     <string name="import_not_export">Este archivo no es una exportación de Opensolr Mail</string>
     <string name="import_failed">Error al importar: %1$s</string>
     <string name="setup_import">¿Vienes de otro teléfono u otra versión de la app? Importa su exportación y todas las cuentas quedan conectadas.</string>
+    <string name="zone_backup">Copia de seguridad</string>
+    <string name="backup_text">Toda la app en un solo archivo, cerrado con una contraseña que eliges: todas las cuentas de Fastmail con su inicio de sesión, la cuenta de Opensolr, todos los ajustes, el correo guardado en el teléfono, notas, borradores, todo. Al importarlo en otro teléfono u otra versión de la app, todo queda exactamente como aquí, sin contraseñas.</string>
+    <string name="transfer_progress">Trabajando… %1$s MB</string>
+    <string name="import_applying">Colocando la importación…</string>
 </resources>
