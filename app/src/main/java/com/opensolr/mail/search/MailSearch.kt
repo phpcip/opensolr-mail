@@ -436,8 +436,8 @@ class MailSearch(private val context: Context) {
         val r = solr.select(
             listOf(
                 "q" to "*:*",
-                "fq" to "{!terms f=id v=\$ids}",
-                "ids" to chosen.joinToString(",") { it.id },
+                "fq" to "{!terms f=id v=\$docids}",
+                "docids" to chosen.joinToString(",") { it.id },
                 // Subject and date too: the answer shows them for each document it picks.
                 "fl" to "id,account_s,email_id_s,thread_id_s,subject_t,from_t,to_tm,received_dt,body_t,attachment_names_tm,attachment_text_t",
                 "rows" to chosen.size.toString(),

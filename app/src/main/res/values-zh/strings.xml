@@ -103,6 +103,7 @@
     <string name="idx_row_indexed">可搜索邮件</string>
     <string name="idx_row_meaning">支持语义</string>
     <string name="idx_row_pending">等待索引</string>
+    <string name="idx_stalled">%1$d 封邮件反复回到队列却从未写入。索引已停止空转，等新邮件到来再继续。</string>
     <string name="idx_row_history">邮件历史</string>
     <string name="idx_row_last">上次运行</string>
     <string name="idx_row_name">索引</string>

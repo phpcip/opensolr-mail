@@ -103,6 +103,7 @@
     <string name="idx_row_indexed">Durchsuchbare Nachrichten</string>
     <string name="idx_row_meaning">Mit Bedeutung</string>
     <string name="idx_row_pending">Warten auf Index</string>
+    <string name="idx_stalled">%1$d Nachrichten kamen immer wieder, ohne geschrieben zu werden. Die Indexierung dreht sich nicht mehr im Kreis und ruht bis zur nächsten neuen Mail.</string>
     <string name="idx_row_history">Mailverlauf</string>
     <string name="idx_row_last">Zuletzt</string>
     <string name="idx_row_name">Index</string>

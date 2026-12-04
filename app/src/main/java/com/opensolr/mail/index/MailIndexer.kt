@@ -55,6 +55,9 @@ class MailIndexer(private val context: Context) {
     /** A batch that failed in this run: the run asks to be tried again instead of chaining straight on. */
     @Volatile private var batchFailed = false
 
+    /** Deletions or folder and flag changes sent in this run: work done even when nothing was written whole. */
+    @Volatile private var touched = false
+
     /** The text read out of each attachment blob in this run: a blob is downloaded and read once. */
     private val blobText = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -66,6 +69,9 @@ class MailIndexer(private val context: Context) {
         context.getSharedPreferences("index_status", Context.MODE_PRIVATE).edit().putLong(RESTING_AT, 0L).apply()
         _status.update { it.copy(ranSkipped = 0, ranWritten = 0, movedAt = System.currentTimeMillis()) }
         com.opensolr.mail.util.Diag.log("MailIndexer", "run start, " + ((deadline - System.currentTimeMillis()) / 1000) + "s allowed, pending=" + db.indexPending())
+        touched = false
+        val anchorsBefore = store.all().map { db.state(it.key, MailSync.STATE_BACKFILL) }
+        val pendingBefore = db.indexPending()
         _status.value = _status.value.copy(running = true, error = null, pending = db.indexPending())
         var solrForCount: SolrClient? = null
         val outcome = try {
@@ -114,12 +120,25 @@ class MailIndexer(private val context: Context) {
             _status.value = _status.value.copy(error = null)
             // Work queued or accounts added while this pass was past the mail are taken by the next pass at once.
             val waiting = db.indexPending() > 0 || store.all().any { db.state(it.key, MailSync.STATE_BACKFILL).let { s -> s != null && s != "done" } }
-            val out = when {
+            var out = when {
                 batchFailed -> Outcome.RETRY
                 more || waiting -> Outcome.MORE
                 else -> Outcome.DONE
             }
-            com.opensolr.mail.util.Diag.log("MailIndexer", "run end: " + out + " batchFailed=" + batchFailed + " more=" + more + " waiting=" + waiting + " timeLeft=" + ((runUntil - System.currentTimeMillis()) / 1000) + "s")
+            // A run that wrote nothing, removed nothing and walked no history did no work: two of them in a row asking for
+            // more means the same messages keep coming back. The chain ends here instead of spinning, and says so.
+            val moved = _status.value.ranWritten > 0 || touched || db.indexPending() < pendingBefore || store.all().map { db.state(it.key, MailSync.STATE_BACKFILL) } != anchorsBefore
+            val idle = if (out == Outcome.MORE && !moved) sp.getInt(IDLE_RUNS, 0) + 1 else 0
+            sp.edit().putInt(IDLE_RUNS, idle).apply()
+            if (idle >= MAX_IDLE_RUNS) {
+                val stuck = db.indexPending()
+                com.opensolr.mail.util.Diag.log("MailIndexer", "stalled: $idle runs without work done, $stuck queued, resting")
+                db.clearIndexQueue()
+                sp.edit().putInt(IDLE_RUNS, 0).apply()
+                _status.value = _status.value.copy(error = if (stuck > 0) context.getString(com.opensolr.mail.R.string.idx_stalled, stuck) else null)
+                out = Outcome.DONE
+            }
+            com.opensolr.mail.util.Diag.log("MailIndexer", "run end: " + out + " batchFailed=" + batchFailed + " more=" + more + " waiting=" + waiting + " moved=" + moved + " timeLeft=" + ((runUntil - System.currentTimeMillis()) / 1000) + "s")
             // everything written and nothing left anywhere: the indexer rests until something new comes
             if (out == Outcome.DONE) sp.edit().putLong(RESTING_AT, System.currentTimeMillis()).apply()
             out
@@ -376,6 +395,7 @@ class MailIndexer(private val context: Context) {
                 if (deletes.isNotEmpty()) {
                     indexWriteLock.withLock { solr.deleteIds(deletes.map { docId(account, it) }) }
                     db.indexDone(acc, deletes, MailSync.OP_DELETE)
+                    touched = true
                     continue
                 }
                 val meta = db.indexBatch(acc, MailSync.OP_META, 4000)
@@ -383,6 +403,7 @@ class MailIndexer(private val context: Context) {
                     // A move or a flag change seen at Fastmail: the documents' folder and flags are set at once, no rewrite.
                     setFolderAndFlags(solr, account, meta)
                     db.indexDone(acc, meta, MailSync.OP_META)
+                    touched = true
                     continue
                 }
                 // Rows written off in this run are read past, never around: the ask grows by as many.
@@ -623,7 +644,7 @@ class MailIndexer(private val context: Context) {
         val out = HashSet<String>()
         for (chunk in ids.chunked(500)) {
             val params = mutableListOf(
-                "q" to "{!terms f=id v=\$ids}", "ids" to chunk.joinToString(",") { docId(account, it) },
+                "q" to "{!terms f=id v=\$docids}", "docids" to chunk.joinToString(",") { docId(account, it) },
                 "fq" to "dv_i:$DOC_VERSION", "fq" to "vec_b:true OR vec_skip_b:true",
                 "fl" to "email_id_s", "rows" to chunk.size.toString(),
             )
@@ -694,7 +715,7 @@ class MailIndexer(private val context: Context) {
             // Not read: the batch fails and waits, rather than rewriting the documents without their attachment text.
             run {
                 val r0 = solr.select(listOf(
-                    "q" to "*:*", "fq" to "{!terms f=id v=\$ids}", "ids" to ids.joinToString(",") { docId(account, it) },
+                    "q" to "*:*", "fq" to "{!terms f=id v=\$docids}", "docids" to ids.joinToString(",") { docId(account, it) },
                     "fl" to "email_id_s,attachment_text_t,att_todo_b", "rows" to ids.size.toString(),
                 ))
                 val arr = r0.optJSONObject("response")?.optJSONArray("docs") ?: JSONArray()
@@ -1138,8 +1159,8 @@ class MailIndexer(private val context: Context) {
     ) {
         /** Messages at Fastmail not yet in the index as they should be, or still queued to be written (a repair). */
         val messagesLeft: Long get() = when {
-            // History walked and nothing queued: done, whatever Fastmail's total says (copies of one message across accounts are kept once).
-            historyDone && pending == 0 -> 0
+            // History walked: only what is queued is left, whatever Fastmail's total says (copies of one message across accounts are kept once).
+            historyDone -> pending.toLong()
             mailTotal < 0 || upToDate < 0 -> -1
             else -> maxOf(mailTotal - upToDate, pending.toLong()).coerceAtLeast(0)
         }
@@ -1151,7 +1172,7 @@ class MailIndexer(private val context: Context) {
          */
         val attLeft: Long get() = when {
             attachmentsLeft < 0 -> -1
-            (historyDone && pending == 0) || mailWithAtt < 0 || indexedWithAtt < 0 -> attachmentsLeft
+            historyDone || mailWithAtt < 0 || indexedWithAtt < 0 -> attachmentsLeft
             else -> attachmentsLeft + (mailWithAtt - indexedWithAtt).coerceAtLeast(0)
         }
 
@@ -1166,6 +1187,9 @@ class MailIndexer(private val context: Context) {
 
     companion object {
         private const val RESTING_AT = "resting_at"
+        /** Runs in a row that asked for more and did nothing; at [MAX_IDLE_RUNS] the chain stops. */
+        private const val IDLE_RUNS = "idle_runs"
+        private const val MAX_IDLE_RUNS = 2
         /** A pass to look again even while resting, at most this often (vectors after a new month, attachments read by the server). */
         private const val LOOK_AGAIN_MS = 6 * 3_600_000L
 

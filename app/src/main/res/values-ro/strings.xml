@@ -103,6 +103,7 @@
     <string name="idx_row_indexed">Mesaje căutabile</string>
     <string name="idx_row_meaning">Cu sens</string>
     <string name="idx_row_pending">De indexat</string>
+    <string name="idx_stalled">%1$d mesaje reveneau mereu fără să fie scrise. Indexarea nu se mai învârte și se odihnește până vine mail nou.</string>
     <string name="idx_row_history">Istoric mail</string>
     <string name="idx_row_last">Ultima rulare</string>
     <string name="idx_row_name">Index</string>

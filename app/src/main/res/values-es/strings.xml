@@ -103,6 +103,7 @@
     <string name="idx_row_indexed">Mensajes buscables</string>
     <string name="idx_row_meaning">Con significado</string>
     <string name="idx_row_pending">Por indexar</string>
+    <string name="idx_stalled">%1$d mensajes volvían una y otra vez sin escribirse. La indexación dejó de dar vueltas y descansa hasta que llegue correo nuevo.</string>
     <string name="idx_row_history">Historial</string>
     <string name="idx_row_last">Última vez</string>
     <string name="idx_row_name">Índice</string>

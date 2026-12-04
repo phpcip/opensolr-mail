@@ -111,6 +111,7 @@
     <string name="idx_row_indexed">Searchable messages</string>
     <string name="idx_row_meaning">With meaning</string>
     <string name="idx_row_pending">Waiting to be indexed</string>
+    <string name="idx_stalled">%1$d messages kept coming back without being written. Indexing stopped going round and rests until new mail comes.</string>
     <string name="idx_row_history">Mail history</string>
     <string name="idx_row_last">Last run</string>
     <string name="idx_row_name">Index</string>
