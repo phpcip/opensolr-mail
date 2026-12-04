@@ -164,7 +164,9 @@ class MailIndexer(private val context: Context) {
         }
         // counted again only when this run wrote something; otherwise the count from its start stands
         if (_status.value.ranWritten > 0) refreshCounts(solrForCount)
-        _status.value = _status.value.copy(running = false, phase = Phase.IDLE, at = System.currentTimeMillis())
+        // the history walk and the queue are read from this phone at no cost: always as they are at the end of the run
+        val walked = store.all().isNotEmpty() && store.all().all { db.state(it.key, MailSync.STATE_BACKFILL) == "done" }
+        _status.value = _status.value.copy(running = false, phase = Phase.IDLE, at = System.currentTimeMillis(), historyDone = walked, pending = db.indexPending())
         persist()
         outcome
     }
@@ -478,6 +480,8 @@ class MailIndexer(private val context: Context) {
     private suspend fun indexMail(solr: SolrClient, name: String): Boolean {
         val accounts = store.all()
         if (accounts.isEmpty()) return true
+        // nothing queued and every history walked: no mail to look at, so not a single call to the index
+        if (db.indexPending() == 0 && accounts.all { db.state(it.key, MailSync.STATE_BACKFILL) == "done" }) return true
         val t0 = System.currentTimeMillis()
         val held = runCatching { heldMessageIds(solr) }.getOrElse { e -> com.opensolr.mail.util.Diag.log("MailIndexer", "held ids failed", e); java.util.Collections.synchronizedSet(HashSet()) }
         com.opensolr.mail.util.Diag.log("MailIndexer", "held message ids: " + held.size + " in " + (System.currentTimeMillis() - t0) + "ms")

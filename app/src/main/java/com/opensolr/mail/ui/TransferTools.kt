@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +17,6 @@ import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +60,7 @@ fun TransferTools(vm: AppViewModel, export: Boolean = true) {
     ))
 
     when (asking) {
-        "export" -> PasswordDialog(
+        "export" -> PasswordPanel(
             title = stringResource(R.string.export_title),
             text = stringResource(R.string.export_text),
             twice = true,
@@ -70,7 +71,7 @@ fun TransferTools(vm: AppViewModel, export: Boolean = true) {
             exportPassword = pw
             save.launch("opensolr-mail-accounts-" + SimpleDateFormat("MM-dd-yyyy", Locale.US).format(Date()) + ".json")
         }
-        "import" -> PasswordDialog(
+        "import" -> PasswordPanel(
             title = stringResource(R.string.import_title),
             text = stringResource(R.string.import_text),
             twice = false,
@@ -84,43 +85,40 @@ fun TransferTools(vm: AppViewModel, export: Boolean = true) {
     }
 }
 
-/** A password asked in a dialog, [twice] when it seals something; at least 8 characters. */
+/**
+ * A password asked in the page itself, under the tools, [twice] when it seals something; at least 8 characters.
+ * In the page and not in a dialog: the screen moves up with the keyboard, so the fields and the buttons stay in sight.
+ */
 @Composable
-private fun PasswordDialog(title: String, text: String, twice: Boolean, action: String, onDismiss: () -> Unit, onDone: (CharArray) -> Unit) {
+private fun PasswordPanel(title: String, text: String, twice: Boolean, action: String, onDismiss: () -> Unit, onDone: (CharArray) -> Unit) {
     val p = LocalPalette.current
     val first = rememberTextFieldState()
     val second = rememberTextFieldState()
     val long = first.text.length >= 8
     val same = !twice || first.text.toString() == second.text.toString()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = p.muted)
-                Spacer(Modifier.height(14.dp))
-                Secret(first, stringResource(R.string.transfer_password))
-                if (twice) {
-                    Spacer(Modifier.height(10.dp))
-                    Secret(second, stringResource(R.string.transfer_password_again))
-                }
-                if (first.text.isNotEmpty() && !long) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.transfer_password_short), style = MaterialTheme.typography.bodySmall, color = p.accent)
-                } else if (twice && second.text.isNotEmpty() && !same) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.transfer_password_differ), style = MaterialTheme.typography.bodySmall, color = p.accent)
-                }
-            }
-        },
-        confirmButton = {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).border(1.dp, p.hairline).padding(14.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = p.ink)
+        Spacer(Modifier.height(6.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = p.muted)
+        Spacer(Modifier.height(14.dp))
+        Secret(first, stringResource(R.string.transfer_password))
+        if (twice) {
+            Spacer(Modifier.height(10.dp))
+            Secret(second, stringResource(R.string.transfer_password_again))
+        }
+        if (first.text.isNotEmpty() && !long) {
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.transfer_password_short), style = MaterialTheme.typography.bodySmall, color = p.accent)
+        } else if (twice && second.text.isNotEmpty() && !same) {
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.transfer_password_differ), style = MaterialTheme.typography.bodySmall, color = p.accent)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            DialogButton(stringResource(R.string.cancel), onDismiss)
             DialogButton(action, { onDone(first.text.toString().toCharArray()) }, accent = true, enabled = long && same)
-        },
-        dismissButton = { DialogButton(stringResource(R.string.cancel), onDismiss) },
-        containerColor = p.paper,
-        titleContentColor = p.ink,
-        textContentColor = p.muted,
-    )
+        }
+    }
 }
 
 @Composable

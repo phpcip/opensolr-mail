@@ -71,19 +71,29 @@ object MailPush {
         }
         val url = api.pushRegister(a.key)
         val keys = WebPush.newKeys(context, a.key)
-        val r = pushSet(
-            jmap,
+        val clientId = AppPrefs(context).deviceId + "-" + a.key
+        val create = JSONObject().put(
+            "create",
             JSONObject().put(
-                "create",
-                JSONObject().put(
-                    "s", JSONObject()
-                        .put("deviceClientId", AppPrefs(context).deviceId + "-" + a.key)
-                        .put("url", url)
-                        .put("types", JSONArray(listOf("Email", "Mailbox")))
-                        .put("keys", JSONObject().put("p256dh", keys.p256dh).put("auth", keys.auth))
-                ),
+                "s", JSONObject()
+                    .put("deviceClientId", clientId)
+                    .put("url", url)
+                    .put("types", JSONArray(listOf("Email", "Mailbox")))
+                    .put("keys", JSONObject().put("p256dh", keys.p256dh).put("auth", keys.auth))
             ),
         )
+        var r = pushSet(jmap, create)
+        // This phone already has one at Fastmail that it no longer knows (data cleared, accounts imported): it goes, and this one is made.
+        if (r.optJSONObject("notCreated")?.optJSONObject("s")?.optString("type") == "alreadyExists") {
+            val b = Jmap.Batch(listOf(Jmap.CORE))
+            val got = b.add("PushSubscription/get", JSONObject().put("ids", JSONObject.NULL))
+            val list = jmap.send(b).get(got).optJSONArray("list") ?: JSONArray()
+            val stale = (0 until list.length()).map { list.getJSONObject(it) }.filter { it.optString("deviceClientId") == clientId }.map { it.optString("id") }
+            if (stale.isNotEmpty()) {
+                pushSet(jmap, JSONObject().put("destroy", JSONArray(stale)))
+                r = pushSet(jmap, create)
+            }
+        }
         val created = r.optJSONObject("created")?.optJSONObject("s")
         if (created == null) {
             android.util.Log.w("MailPush", "PushSubscription/set refused: $r")
