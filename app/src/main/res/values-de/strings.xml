@@ -286,6 +286,8 @@
     <string name="tool_connect">Opensolr verbinden</string>
     <string name="tool_dashboard">Dashboard</string>
     <string name="tool_privacy">Datenschutz</string>
+    <string name="tool_docs">Dokumentation</string>
+    <string name="tool_mail_web">Mail im Web</string>
     <string name="tool_delete_account">Konto löschen</string>
     <string name="tool_fastmail">Fastmail</string>
     <string name="tool_save">Entwurf sichern</string>

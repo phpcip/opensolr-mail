@@ -286,6 +286,8 @@
     <string name="tool_connect">Conectează Opensolr</string>
     <string name="tool_dashboard">Panou</string>
     <string name="tool_privacy">Confidențialitate</string>
+    <string name="tool_docs">Documentație</string>
+    <string name="tool_mail_web">Mail pe web</string>
     <string name="tool_delete_account">Șterge contul</string>
     <string name="tool_fastmail">Fastmail</string>
     <string name="tool_save">Salvează ciorna</string>

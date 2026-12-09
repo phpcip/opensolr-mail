@@ -34,6 +34,8 @@ object PlanInfo {
     const val DASHBOARD_URL = "https://opensolr.com/admin/solr_manager/dashboard"
     const val PRODUCT_URL = "https://opensolr.com/opensolr-mail"
     const val PRIVACY_URL = "https://opensolr.com/opensolr-mail-docs/privacy"
+    const val DOCS_URL = "https://opensolr.com/opensolr-mail-docs"
+    const val WEB_URL = "https://email.opensolr.com"
     const val DELETE_ACCOUNT_URL = "https://opensolr.com/delete-account"
 
     data class Warning(val title: String, val text: String)
@@ -179,6 +181,7 @@ fun PlanDetails(vm: AppViewModel, onSignOut: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         ToolRow(listOfNotNull(
             Tool(R.drawable.ic_idx_reload, stringResource(if (vm.limitsLoading) R.string.acc_refreshing else R.string.acc_refresh), active = vm.limitsLoading) { vm.refreshLimits() },
+            Tool(R.drawable.ic_tool_web, stringResource(R.string.tool_mail_web)) { PlanInfo.open(context, PlanInfo.WEB_URL) },
             Tool(R.drawable.ic_tool_dashboard, stringResource(R.string.tool_dashboard)) { PlanInfo.open(context, PlanInfo.DASHBOARD_URL) },
             Tool(R.drawable.ic_tool_signout, stringResource(R.string.sign_out), onClick = onSignOut),
             Tool(R.drawable.ic_trash, stringResource(R.string.tool_delete_account)) { PlanInfo.open(context, PlanInfo.DELETE_ACCOUNT_URL) },

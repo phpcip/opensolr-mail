@@ -286,6 +286,8 @@
     <string name="tool_connect">Opensolr に接続</string>
     <string name="tool_dashboard">ダッシュボード</string>
     <string name="tool_privacy">プライバシー</string>
+    <string name="tool_docs">ドキュメント</string>
+    <string name="tool_mail_web">ウェブ版メール</string>
     <string name="tool_delete_account">アカウント削除</string>
     <string name="tool_fastmail">Fastmail</string>
     <string name="tool_save">下書き保存</string>

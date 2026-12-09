@@ -286,6 +286,8 @@
     <string name="tool_connect">连接 Opensolr</string>
     <string name="tool_dashboard">控制台</string>
     <string name="tool_privacy">隐私</string>
+    <string name="tool_docs">文档</string>
+    <string name="tool_mail_web">网页版邮件</string>
     <string name="tool_delete_account">删除账户</string>
     <string name="tool_fastmail">Fastmail</string>
     <string name="tool_save">保存草稿</string>

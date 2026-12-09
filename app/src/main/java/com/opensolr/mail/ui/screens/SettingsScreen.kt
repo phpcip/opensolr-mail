@@ -114,6 +114,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(10.dp))
                 ToolRow(listOf(
                     Tool(R.drawable.ic_idx_sync, stringResource(if (vm.updateChecking) R.string.acc_checking else R.string.tool_check), active = vm.updateChecking) { vm.checkForUpdateNow() },
+                    Tool(R.drawable.ic_tool_docs, stringResource(R.string.tool_docs)) { com.opensolr.mail.ui.PlanInfo.open(context, com.opensolr.mail.ui.PlanInfo.DOCS_URL) },
                     Tool(R.drawable.ic_tool_open, stringResource(R.string.tool_privacy)) { com.opensolr.mail.ui.PlanInfo.open(context, com.opensolr.mail.ui.PlanInfo.PRIVACY_URL) },
                 ))
                 vm.updateResult?.let {

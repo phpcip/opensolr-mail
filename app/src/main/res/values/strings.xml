@@ -294,6 +294,8 @@
     <string name="tool_connect">Connect Opensolr</string>
     <string name="tool_dashboard">Dashboard</string>
     <string name="tool_privacy">Privacy</string>
+    <string name="tool_docs">Documentation</string>
+    <string name="tool_mail_web">Mail on the web</string>
     <string name="tool_delete_account">Delete account</string>
     <string name="tool_fastmail">Fastmail</string>
     <string name="tool_save">Save draft</string>
