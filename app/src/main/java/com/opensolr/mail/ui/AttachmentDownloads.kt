@@ -78,7 +78,8 @@ object AttachmentDownloads {
             .setMimeType(type)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName(a))
-        val id = dm.enqueue(request)
+        // the system's Download Manager can be turned off like any app
+        val id = try { dm.enqueue(request) } catch (e: RuntimeException) { return@withContext Result.Failed(context.getString(com.opensolr.mail.R.string.no_downloads)) }
         // asked often at first, then less and less (a download waiting for a network says nothing for a while), and
         // given up after half an hour without an end
         var pause = 300L

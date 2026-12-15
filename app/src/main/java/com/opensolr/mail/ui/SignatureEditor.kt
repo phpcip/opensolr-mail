@@ -62,6 +62,8 @@ fun SignatureEditor(initial: String, onChange: (String) -> Unit) {
 
     fun js(code: String) { web?.evaluateJavascript(code, null) }
 
+    if (NoWebView()) return
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().height(170.dp).border(1.dp, p.hairline).bringIntoViewRequester(bring)) {
             AndroidView(

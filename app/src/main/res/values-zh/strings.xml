@@ -483,4 +483,9 @@
     <string name="backup_text">整个应用放进一个文件，用你选择的密码加密：所有 Fastmail 账户及其登录、Opensolr 账户、所有设置、手机上保存的邮件、笔记、草稿，全部。在另一部手机或另一个版本的应用中导入后，一切都与这里完全相同，无需密码。</string>
     <string name="transfer_progress">处理中… %1$s MB</string>
     <string name="import_applying">正在应用导入…</string>
+    <string name="no_browser">没有可用的浏览器，请启用或安装一个。</string>
+    <string name="no_files_app">没有可用的文件应用，请在“设置”的“应用”中启用。</string>
+    <string name="no_app">此设备上没有可以打开它的应用。</string>
+    <string name="no_webview">Android System WebView 已停用，请在“设置”的“应用”中启用，才能阅读和编辑带格式的文本。</string>
+    <string name="no_downloads">系统下载功能已停用，请在“设置”的“应用”中启用下载管理器。</string>
 </resources>

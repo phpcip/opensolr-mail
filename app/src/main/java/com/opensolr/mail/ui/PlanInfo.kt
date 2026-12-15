@@ -1,8 +1,8 @@
 package com.opensolr.mail.ui
 
+import com.opensolr.mail.Outside
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,7 +78,7 @@ object PlanInfo {
     }
 
     fun open(context: Context, url: String) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        Outside.web(context, url)
     }
 
     fun mb(mb: Double): String = if (mb >= 1000) String.format(Locale.US, "%.1f GB", mb / 1000) else String.format(Locale.US, "%.0f MB", mb)

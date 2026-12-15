@@ -483,4 +483,9 @@
     <string name="backup_text">Die ganze App in einer Datei, verschlossen mit einem Passwort deiner Wahl: alle Fastmail-Konten mit ihrer Anmeldung, das Opensolr-Konto, alle Einstellungen, die auf dem Telefon gehaltene Mail, Notizen, Entwürfe, alles. Auf einem anderen Telefon oder in einer anderen Version der App importiert, ist alles genau wie hier, ohne Passwörter.</string>
     <string name="transfer_progress">In Arbeit… %1$s MB</string>
     <string name="import_applying">Der Import wird eingesetzt…</string>
+    <string name="no_browser">Kein Browser aktiv: bitte einen aktivieren oder installieren.</string>
+    <string name="no_files_app">Keine Dateien-App aktiv: bitte unter Einstellungen &gt; Apps aktivieren.</string>
+    <string name="no_app">Keine App auf diesem Gerät kann das öffnen.</string>
+    <string name="no_webview">Android System WebView ist deaktiviert: bitte unter Einstellungen &gt; Apps aktivieren, um formatierten Text zu lesen und zu schreiben.</string>
+    <string name="no_downloads">Die Downloads des Systems sind deaktiviert: bitte den Download-Manager unter Einstellungen &gt; Apps aktivieren.</string>
 </resources>

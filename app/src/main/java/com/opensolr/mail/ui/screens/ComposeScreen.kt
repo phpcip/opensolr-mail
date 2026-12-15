@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.Outside
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -140,7 +141,7 @@ fun ComposeScreen(vm: AppViewModel, init: ComposeInit) {
         // Asked once and refused for good: Android shows no dialog any more, so the app's settings open instead.
         val refusedForGood = vm.prefs.contactsAsked && activity?.shouldShowRequestPermissionRationale(android.Manifest.permission.READ_CONTACTS) == false
         if (refusedForGood) {
-            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+            Outside.start(context, android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         } else {
             vm.prefs.contactsAsked = true
             askContacts.launch(android.Manifest.permission.READ_CONTACTS)
@@ -181,7 +182,7 @@ fun ComposeScreen(vm: AppViewModel, init: ComposeInit) {
                 val o = outgoing()
                 if (o == null) vm.toast(R.string.no_identity) else { vm.saveDraft(o); vm.back() }
             })
-            IconBtn(R.drawable.ic_attach, { pick.launch("*/*") })
+            IconBtn(R.drawable.ic_attach, { Outside.pick(context, pick, "*/*") })
             IconBtn(R.drawable.ic_send, {
                 val o = outgoing()
                 when {

@@ -483,4 +483,9 @@
     <string name="backup_text">アプリ全体を、あなたが選んだパスワードで保護した 1 つのファイルにまとめます。Fastmail のすべてのアカウントとサインイン、Opensolr アカウント、すべての設定、端末に保存されたメール、メモ、下書き、すべてです。別の端末や別のバージョンのアプリでインポートすると、パスワードなしでここと同じ状態になります。</string>
     <string name="transfer_progress">処理中… %1$s MB</string>
     <string name="import_applying">インポートを反映しています…</string>
+    <string name="no_browser">有効なブラウザがありません。有効にするか、インストールしてください。</string>
+    <string name="no_files_app">有効なファイルアプリがありません。「設定」の「アプリ」で有効にしてください。</string>
+    <string name="no_app">この端末には開けるアプリがありません。</string>
+    <string name="no_webview">Android System WebView が無効です。書式付きテキストの表示と編集には、「設定」の「アプリ」で有効にしてください。</string>
+    <string name="no_downloads">システムのダウンロードが無効です。「設定」の「アプリ」でダウンロードマネージャーを有効にしてください。</string>
 </resources>

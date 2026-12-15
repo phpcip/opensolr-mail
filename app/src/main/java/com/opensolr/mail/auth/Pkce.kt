@@ -1,8 +1,8 @@
 package com.opensolr.mail.auth
 
+import com.opensolr.mail.Outside
 import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.util.Base64
@@ -29,7 +29,7 @@ object Pkce {
         try {
             CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
         } catch (e: ActivityNotFoundException) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Outside.web(context, uri)
         }
     }
 

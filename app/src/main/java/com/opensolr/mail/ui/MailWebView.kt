@@ -1,8 +1,8 @@
 package com.opensolr.mail.ui
 
+import com.opensolr.mail.Outside
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -29,6 +29,7 @@ fun MailWebView(html: String, acc: String, attachments: List<Attachment>, remote
     val edgeFling by androidx.compose.runtime.rememberUpdatedState(onEdgeFling)
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
     val paper = com.opensolr.mail.ui.theme.LocalPalette.current.paper
+    if (NoWebView(modifier)) return
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
@@ -137,7 +138,7 @@ private class MailClient(private val context: Context, private val acc: String, 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val uri = request.url
         if (uri.scheme == "http" || uri.scheme == "https" || uri.scheme == "mailto" || uri.scheme == "tel") {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            Outside.web(context, uri)
         }
         return true
     }
@@ -160,6 +161,18 @@ private class MailClient(private val context: Context, private val acc: String, 
 }
 
 /** The message WebView, able to tell how wide its content is, to open every message fitted to the screen. */
+/** The phone's WebView can be turned off like any app: then a line says so where the text would be. True when it is off. */
+@Composable
+fun NoWebView(modifier: Modifier = Modifier): Boolean {
+    val off = androidx.compose.runtime.remember { WebView.getCurrentWebViewPackage() == null }
+    if (off) androidx.compose.material3.Text(
+        androidx.compose.ui.res.stringResource(com.opensolr.mail.R.string.no_webview),
+        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+        color = com.opensolr.mail.ui.theme.LocalPalette.current.ink, modifier = modifier,
+    )
+    return off
+}
+
 private class FitWebView(context: Context) : WebView(context) {
     private var fitted = false
     /** The scale the message opened at (fitted to the screen); zoomed means clearly larger than that. */

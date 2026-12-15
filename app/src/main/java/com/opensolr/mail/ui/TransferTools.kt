@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui
 
+import com.opensolr.mail.Outside
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,6 +42,7 @@ import java.util.Locale
  */
 @Composable
 fun TransferTools(vm: AppViewModel, export: Boolean = true) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var asking by remember { mutableStateOf<String?>(null) }
     var exportPassword by remember { mutableStateOf<CharArray?>(null) }
     var importUri by remember { mutableStateOf<Uri?>(null) }
@@ -56,7 +58,7 @@ fun TransferTools(vm: AppViewModel, export: Boolean = true) {
 
     ToolRow(listOfNotNull(
         if (export) Tool(R.drawable.ic_export, stringResource(R.string.tool_export_all), enabled = !vm.transferBusy) { asking = "export" } else null,
-        Tool(R.drawable.ic_import, stringResource(R.string.tool_import), enabled = !vm.transferBusy) { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) },
+        Tool(R.drawable.ic_import, stringResource(R.string.tool_import), enabled = !vm.transferBusy) { Outside.pick(context, open, arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) },
     ))
 
     if (vm.transferBusy) {
@@ -77,7 +79,7 @@ fun TransferTools(vm: AppViewModel, export: Boolean = true) {
         ) { pw ->
             asking = null
             exportPassword = pw
-            save.launch("opensolr-mail-export-" + SimpleDateFormat("MM-dd-yyyy", Locale.US).format(Date()) + ".json")
+            if (!Outside.pick(context, save, "opensolr-mail-export-" + SimpleDateFormat("MM-dd-yyyy", Locale.US).format(Date()) + ".json")) { exportPassword = null; pw.fill(' ') }
         }
         "import" -> PasswordPanel(
             title = stringResource(R.string.import_title),

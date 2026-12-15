@@ -483,4 +483,9 @@
     <string name="backup_text">Toată aplicația într-un singur fișier, încuiat cu o parolă aleasă de tine: toate conturile Fastmail cu autentificarea lor, contul Opensolr, toate setările, mailul ținut pe telefon, notițele, ciornele, tot. Importat pe alt telefon sau în altă versiune a aplicației, totul e exact ca aici, fără parole.</string>
     <string name="transfer_progress">Lucrez… %1$s MB</string>
     <string name="import_applying">Pun importul la locul lui…</string>
+    <string name="no_browser">Niciun browser activ: activează sau instalează unul și încearcă din nou.</string>
+    <string name="no_files_app">Nicio aplicație de fișiere activă: activeaz-o din Setări &gt; Aplicații.</string>
+    <string name="no_app">Nicio aplicație de pe acest dispozitiv nu îl poate deschide.</string>
+    <string name="no_webview">Android System WebView e dezactivat: activează-l din Setări &gt; Aplicații ca să vezi și să scrii text formatat.</string>
+    <string name="no_downloads">Descărcările sistemului sunt dezactivate: activează Download Manager din Setări &gt; Aplicații.</string>
 </resources>
