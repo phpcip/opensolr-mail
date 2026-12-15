@@ -98,6 +98,10 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(EXTRA_ACC); intent.removeExtra(EXTRA_THREAD)
             vm.go(Screen.Thread(acc, thread))
         }
+        if (intent.getBooleanExtra(EXTRA_SIGN_IN, false)) {
+            intent.removeExtra(EXTRA_SIGN_IN)
+            vm.home(Screen.List(com.opensolr.mail.data.View.Unified(com.opensolr.mail.data.Role.INBOX)))
+        }
         if ((intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_VIEW) && intent.data?.scheme == "mailto") {
             val raw = intent.data.toString()
             intent.data = null
@@ -156,5 +160,6 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_AUTH_CALLBACK = "auth_callback"
         const val EXTRA_ACC = "acc"
         const val EXTRA_THREAD = "thread"
+        const val EXTRA_SIGN_IN = "sign_in"
     }
 }

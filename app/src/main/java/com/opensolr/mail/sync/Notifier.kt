@@ -171,6 +171,35 @@ object Notifier {
         }
     }
 
+    /** The accounts signed out of Fastmail ([keys]), in one notification that stays until each is signed in again; true when it was posted. */
+    fun signInNeeded(context: Context, keys: Set<String>): Boolean {
+        val names = com.opensolr.mail.data.AccountStore.get(context).all().filter { it.key in keys }.joinToString(", ") { it.username }
+        if (names.isEmpty()) { NotificationManagerCompat.from(context).cancel("sign-in", 1); return false }
+        if (!allowed(context)) return false
+        ensureChannels(context)
+        val words = AppLanguage.wrap(context)
+        val text = words.getString(R.string.signed_out_bar, names)
+        val open = PendingIntent.getActivity(
+            context, "sign-in".hashCode(),
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_SIGN_IN, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_APP)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle(words.getString(R.string.sign_in_again))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setOnlyAlertOnce(true)
+            .build()
+        return try {
+            NotificationManagerCompat.from(context).notify("sign-in", 1, n)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     fun sendFailed(context: Context, reason: String) {
         if (!allowed(context)) return
         ensureChannels(context)
