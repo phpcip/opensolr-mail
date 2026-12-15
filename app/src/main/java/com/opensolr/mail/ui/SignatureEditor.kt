@@ -90,7 +90,7 @@ fun SignatureEditor(initial: String, onChange: (String) -> Unit) {
                 },
             )
         }
-        ToolRow(listOf(
+        ToolButtons(listOf(
             Tool(R.drawable.ic_fmt_bold, stringResource(R.string.sig_bold), active = "b" in marks) { js("cmd('bold')") },
             Tool(R.drawable.ic_fmt_italic, stringResource(R.string.sig_italic), active = "i" in marks) { js("cmd('italic')") },
             Tool(R.drawable.ic_fmt_underline, stringResource(R.string.sig_underline), active = "u" in marks) { js("cmd('underline')") },

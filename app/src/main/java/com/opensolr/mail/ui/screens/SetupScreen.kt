@@ -37,7 +37,7 @@ fun SetupScreen(vm: AppViewModel) {
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.setup_step2_body), style = MaterialTheme.typography.bodyMedium, color = p.muted)
         Spacer(Modifier.height(20.dp))
-        com.opensolr.mail.ui.ToolRow(listOf(com.opensolr.mail.ui.Tool(R.drawable.ic_tool_signin, stringResource(R.string.tool_fastmail), accent = true) { vm.startFastmailSignIn(context) }))
+        com.opensolr.mail.ui.ToolButtons(listOf(com.opensolr.mail.ui.Tool(R.drawable.ic_tool_signin, stringResource(R.string.tool_fastmail), accent = true) { vm.startFastmailSignIn(context) }))
         Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.setup_import), style = MaterialTheme.typography.bodyMedium, color = p.muted)
         Spacer(Modifier.height(10.dp))
@@ -52,7 +52,7 @@ fun SetupScreen(vm: AppViewModel) {
         if (vm.signedIn) {
             Text(stringResource(R.string.setup_opensolr_connected, vm.prefs.email), style = MaterialTheme.typography.bodyMedium, color = p.accent)
         } else {
-            com.opensolr.mail.ui.ToolRow(listOf(com.opensolr.mail.ui.Tool(R.drawable.ic_tool_signin, stringResource(R.string.tool_connect)) { vm.startOpensolrSignIn(context) }))
+            com.opensolr.mail.ui.ToolButtons(listOf(com.opensolr.mail.ui.Tool(R.drawable.ic_tool_signin, stringResource(R.string.tool_connect)) { vm.startOpensolrSignIn(context) }))
         }
     }
 }

@@ -205,6 +205,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleZone(key: String) = toggleKey("settings_zones", key)
 
+    /** Settings was asked for at its mail accounts (the sign-in notification): the screen scrolls there once. */
+    var accountsAsked by mutableStateOf(false)
+
+    fun openMailAccounts() {
+        setKeySet("settings_zones", zonesOpen + "accounts")
+        accountsAsked = true
+        if (stack.lastOrNull() != Screen.Settings) go(Screen.Settings)
+    }
+
     /** Which messages of each conversation were open, for the session. */
     val threadOpen = HashMap<String, Set<String>>()
 

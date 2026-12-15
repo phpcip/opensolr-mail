@@ -572,6 +572,73 @@ fun ToolRow(tools: List<Tool>, modifier: Modifier = Modifier) {
     }
 }
 
+/** The narrowest a [ToolButtons] button gets before the row gives way to another one. */
+private val TOOL_MIN = 150.dp
+/** The widest one gets when it stands alone or with one other. */
+private val TOOL_MAX = 240.dp
+
+/**
+ * Actions to read at a glance: the icon on the left, its words large and bold beside it. As many to a row as fit
+ * with every label whole, on two lines at most; every row is full.
+ */
+@Composable
+fun ToolButtons(tools: List<Tool>, modifier: Modifier = Modifier) {
+    if (tools.isEmpty()) return
+    val p = LocalPalette.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        val width = maxWidth
+        val labels = tools.map { it.label }
+        val perRow = androidx.compose.runtime.remember(labels, width, density, style) {
+            // what a button holds beside its words: the icon, the gap after it and the room on the sides
+            val beside = 22.dp + 9.dp + 28.dp
+            fun fits(count: Int): Boolean = with(density) {
+                val room = (width / count - beside).roundToPx()
+                room > 0 && labels.all { l ->
+                    l.split(' ').all { w -> measurer.measure(w, style, maxLines = 1).size.width <= room } &&
+                        measurer.measure(l, style, constraints = androidx.compose.ui.unit.Constraints(maxWidth = room)).lineCount <= 2
+                }
+            }
+            (minOf(tools.size, (width / TOOL_MIN).toInt().coerceAtLeast(1)) downTo 1).firstOrNull { fits(it) } ?: 1
+        }
+        val rows = (tools.size + perRow - 1) / perRow
+        val least = tools.size / rows
+        val longer = tools.size % rows
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            var next = 0
+            repeat(rows) { r ->
+                val row = tools.subList(next, next + least + if (r < longer) 1 else 0)
+                next += row.size
+                Dock(if (rows == 1 && row.size < 3 && width > TOOL_MAX * 2) Modifier.width(minOf(width, TOOL_MAX * row.size)) else Modifier.fillMaxWidth()) {
+                    row.forEach { t ->
+                        val press = rememberPress()
+                        val tint = press.tint(when {
+                            !t.enabled -> p.hairline
+                            t.accent || t.active -> p.accent
+                            else -> p.ink
+                        })
+                        Row(
+                            Modifier
+                                .padding(3.dp)
+                                .tile(press, t.enabled, rim = if (t.active) p.accent else null) { if (t.strong) Haptics.tick(view, true) else Haptics.tap(view); t.onClick() }
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 11.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(painterResource(t.icon), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(9.dp))
+                            Text(t.label, style = style, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** A dialog's button, bordered like every other: [accent] for the action, [heavy] when it cannot be taken back. */
 @Composable
 fun DialogButton(text: String, onClick: () -> Unit, accent: Boolean = false, strong: Boolean = false, heavy: Boolean = false, enabled: Boolean = true) {

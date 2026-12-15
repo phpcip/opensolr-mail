@@ -122,7 +122,7 @@ fun NeedsOpensolr(vm: AppViewModel) {
         // What Opensolr adds to this app, briefly, then the sign-in and the product page; no plans or prices.
         Notice(stringResource(R.string.opensolr_pitch_text), title = stringResource(R.string.opensolr_pitch_title))
         Spacer(Modifier.height(14.dp))
-        ToolRow(listOf(
+        ToolButtons(listOf(
             Tool(R.drawable.ic_tool_signin, stringResource(R.string.tool_connect), accent = true) { vm.startOpensolrSignIn(context) },
             Tool(R.drawable.ic_tool_open, stringResource(R.string.tool_go_opensolr)) { PlanInfo.open(context, PlanInfo.PRODUCT_URL) },
         ))
@@ -179,7 +179,7 @@ fun PlanDetails(vm: AppViewModel, onSignOut: () -> Unit) {
             )
         }
         Spacer(Modifier.height(12.dp))
-        ToolRow(listOfNotNull(
+        ToolButtons(listOfNotNull(
             Tool(R.drawable.ic_idx_reload, stringResource(if (vm.limitsLoading) R.string.acc_refreshing else R.string.acc_refresh), active = vm.limitsLoading) { vm.refreshLimits() },
             Tool(R.drawable.ic_tool_web, stringResource(R.string.tool_mail_web)) { PlanInfo.open(context, PlanInfo.WEB_URL) },
             Tool(R.drawable.ic_tool_dashboard, stringResource(R.string.tool_dashboard)) { PlanInfo.open(context, PlanInfo.DASHBOARD_URL) },

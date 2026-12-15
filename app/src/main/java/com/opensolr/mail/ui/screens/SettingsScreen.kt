@@ -47,11 +47,13 @@ import com.opensolr.mail.BuildConfig
 import com.opensolr.mail.R
 import kotlin.math.roundToInt
 import com.opensolr.mail.ui.ConfirmDialog
-import com.opensolr.mail.ui.ToolRow
+import com.opensolr.mail.ui.ToolButtons
 import com.opensolr.mail.ui.Tool
 import com.opensolr.mail.ui.AccentButton
 import com.opensolr.mail.ui.AppLanguage
 import com.opensolr.mail.ui.AppViewModel
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import com.opensolr.mail.ui.GhostButton
 import com.opensolr.mail.ui.Hairline
 import com.opensolr.mail.ui.Haptics
@@ -91,6 +93,20 @@ fun SettingsScreen(vm: AppViewModel) {
 
     val settingsScroll = com.opensolr.mail.ui.rememberScrollMemory(vm.prefs, "settings")
     val settingsMarks = remember { com.opensolr.mail.ui.ScrollMarks() }
+    var accountsY by remember { mutableStateOf(-1) }
+    // Asked for at the mail accounts: they are kept at the top while the zones unfold; a finger on the screen ends it.
+    LaunchedEffect(vm.accountsAsked) {
+        if (!vm.accountsAsked) return@LaunchedEffect
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(1_200) {
+                androidx.compose.runtime.snapshotFlow { Triple(accountsY, settingsScroll.maxValue, settingsScroll.value) }.collect { (y, max, at) ->
+                    if (y >= 0 && at != minOf(y, max)) settingsScroll.scrollTo(minOf(y, max))
+                }
+            }
+        } finally {
+            vm.accountsAsked = false
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         androidx.compose.runtime.CompositionLocalProvider(com.opensolr.mail.ui.LocalScrollMarks provides settingsMarks) {
         Column(Modifier.fillMaxSize().verticalScroll(settingsScroll).readable().padding(horizontal = 20.dp)) {
@@ -113,7 +129,7 @@ fun SettingsScreen(vm: AppViewModel) {
             Column {
                 InfoRow(stringResource(R.string.app), BuildConfig.VERSION_NAME)
                 Spacer(Modifier.height(10.dp))
-                ToolRow(listOf(
+                ToolButtons(listOf(
                     Tool(R.drawable.ic_idx_sync, stringResource(if (vm.updateChecking) R.string.acc_checking else R.string.tool_check), active = vm.updateChecking) { vm.checkForUpdateNow() },
                     Tool(R.drawable.ic_tool_docs, stringResource(R.string.tool_docs)) { com.opensolr.mail.ui.PlanInfo.open(context, com.opensolr.mail.ui.PlanInfo.DOCS_URL) },
                     Tool(R.drawable.ic_tool_open, stringResource(R.string.tool_privacy)) { com.opensolr.mail.ui.PlanInfo.open(context, com.opensolr.mail.ui.PlanInfo.PRIVACY_URL) },
@@ -131,12 +147,12 @@ fun SettingsScreen(vm: AppViewModel) {
                     // A copy from a store is updated by that store; the store build sideloaded opens the GitHub release;
                     // every other copy updates itself from the GitHub release.
                     if (com.opensolr.mail.net.SelfUpdate.fromStore(context)) {
-                        ToolRow(listOf(Tool(R.drawable.ic_tool_update, stringResource(R.string.acc_update_now, newer.version), accent = true) { com.opensolr.mail.net.SelfUpdate.openStore(context) }))
+                        ToolButtons(listOf(Tool(R.drawable.ic_tool_update, stringResource(R.string.acc_update_now, newer.version), accent = true) { com.opensolr.mail.net.SelfUpdate.openStore(context) }))
                     } else if (com.opensolr.mail.BuildConfig.PLAY_BUILD) {
-                        ToolRow(listOf(Tool(R.drawable.ic_tool_update, stringResource(R.string.acc_update_now, newer.version), accent = true) { com.opensolr.mail.net.SelfUpdate.openRelease(context, newer.pageUrl) }))
+                        ToolButtons(listOf(Tool(R.drawable.ic_tool_update, stringResource(R.string.acc_update_now, newer.version), accent = true) { com.opensolr.mail.net.SelfUpdate.openRelease(context, newer.pageUrl) }))
                     } else {
                         val progress = vm.updateProgress
-                        ToolRow(listOf(Tool(
+                        ToolButtons(listOf(Tool(
                             R.drawable.ic_tool_update,
                             if (progress != null) stringResource(R.string.acc_downloading, progress) else stringResource(R.string.acc_update_now, newer.version),
                             accent = true, enabled = progress == null,
@@ -150,6 +166,7 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
 
+        Spacer(Modifier.onGloballyPositioned { accountsY = it.positionInParent().y.toInt() })
         Zone(stringResource(R.string.mail_accounts), vm.needsLogin.size, "accounts" in open, { vm.toggleZone("accounts") }) {
             Column {
                 accounts.forEach { a ->
@@ -163,7 +180,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         Notice(stringResource(R.string.sign_in_again_needed))
                     }
                     Toggle(stringResource(R.string.calendar_sync), a.calendarSync) { vm.setCalendarSync(a, it) }
-                    ToolRow(listOf(
+                    ToolButtons(listOf(
                         Tool(R.drawable.ic_tool_signin, stringResource(R.string.tool_sign_in), accent = a.key in vm.needsLogin) { vm.startFastmailSignIn(context) },
                         Tool(R.drawable.ic_trash, stringResource(R.string.remove)) { confirmRemove = a.key },
                     ))
@@ -171,7 +188,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     Hairline()
                 }
                 Spacer(Modifier.height(12.dp))
-                ToolRow(listOf(Tool(R.drawable.ic_add, stringResource(R.string.tool_add_account)) { vm.startFastmailSignIn(context) }))
+                ToolButtons(listOf(Tool(R.drawable.ic_add, stringResource(R.string.tool_add_account)) { vm.startFastmailSignIn(context) }))
                 accounts.firstOrNull { it.key == confirmRemove }?.let { a ->
                     ConfirmDialog(stringResource(R.string.remove), a.username, stringResource(R.string.remove), { confirmRemove = null }) { confirmRemove = null; vm.removeAccount(a) }
                 }
@@ -230,7 +247,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(12.dp))
                 // The index tools as in Opensolr Photos: one row of small icons with a short label under each.
                 // Those that start over or cost AI requests ask first, in a dialog saying what they do.
-                ToolRow(listOf(
+                ToolButtons(listOf(
                     Tool(R.drawable.ic_idx_reload, stringResource(R.string.idx_tool_refresh)) { vm.refreshIndexStatus() },
                     Tool(R.drawable.ic_idx_sync, stringResource(R.string.idx_tool_now), active = s.running, strong = true) { vm.indexNow() },
                     Tool(R.drawable.ic_idx_stop, stringResource(R.string.idx_tool_stop), active = vm.prefs.indexStopped, strong = true) { vm.stopIndex() },

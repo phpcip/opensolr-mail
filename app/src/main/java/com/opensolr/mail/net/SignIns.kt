@@ -49,13 +49,14 @@ object SignIns {
         tell(true)
     }
 
-    /** The notification follows the accounts signed out; one swiped away comes back after a day, a restart or a move to another device. */
+    /** The notification follows the accounts signed out; one swiped away comes back after a day, a restart, an update of the app or a move to another device. */
     @Synchronized
     private fun tell(news: Boolean) {
         val c = app ?: return
         val s = sp(c)
         val now = System.currentTimeMillis()
-        val here = Settings.Secure.getString(c.contentResolver, Settings.Secure.ANDROID_ID).orEmpty() + ":" + Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, 0)
+        val here = Settings.Secure.getString(c.contentResolver, Settings.Secure.ANDROID_ID).orEmpty() + ":" + Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, 0) +
+            ":" + runCatching { c.packageManager.getPackageInfo(c.packageName, 0).lastUpdateTime }.getOrDefault(0L)
         if (news) s.edit().putStringSet(K_LOST, lostNow.value).apply()
         else if (s.getString(K_TOLD_ON, "") == here && now - s.getLong(K_TOLD_AT, 0) in 0 until TELL_AGAIN_MS) return
         if (Notifier.signInNeeded(c, lostNow.value)) s.edit().putLong(K_TOLD_AT, now).putString(K_TOLD_ON, here).apply()

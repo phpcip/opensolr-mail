@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
         }
         if (intent.getBooleanExtra(EXTRA_SIGN_IN, false)) {
             intent.removeExtra(EXTRA_SIGN_IN)
-            vm.home(Screen.List(com.opensolr.mail.data.View.Unified(com.opensolr.mail.data.Role.INBOX)))
+            vm.openMailAccounts()
         }
         if ((intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_VIEW) && intent.data?.scheme == "mailto") {
             val raw = intent.data.toString()

@@ -56,7 +56,7 @@ fun TransferTools(vm: AppViewModel, export: Boolean = true) {
         if (uri != null) { importUri = uri; asking = "import" }
     }
 
-    ToolRow(listOfNotNull(
+    ToolButtons(listOfNotNull(
         if (export) Tool(R.drawable.ic_export, stringResource(R.string.tool_export_all), enabled = !vm.transferBusy) { asking = "export" } else null,
         Tool(R.drawable.ic_import, stringResource(R.string.tool_import), enabled = !vm.transferBusy) { Outside.pick(context, open, arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) },
     ))
