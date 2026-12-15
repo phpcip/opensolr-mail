@@ -1,0 +1,31 @@
+package com.opensolr.mail.ui
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** The widest a column of rows, text or buttons gets: past it, on a tablet, it stands in the middle and is never stretched from side to side. */
+val READABLE = 840.dp
+
+/** Takes the whole width it is given, with what it holds no wider than [max], in the middle. */
+fun Modifier.readable(max: Dp = READABLE): Modifier = layout { m, c ->
+    val limit = max.roundToPx()
+    if (!c.hasBoundedWidth || c.maxWidth <= limit) {
+        val p = m.measure(c)
+        layout(p.width, p.height) { p.place(0, 0) }
+    } else {
+        val p = m.measure(c.copy(minWidth = minOf(c.minWidth, limit), maxWidth = limit))
+        layout(c.maxWidth, p.height) { p.place((c.maxWidth - p.width) / 2, 0) }
+    }
+}
+
+/** The room on each side of a list so its rows stay readable, while the whole width still scrolls it. */
+@Composable
+fun sides(max: Dp = READABLE, top: Dp = 0.dp, bottom: Dp = 0.dp, least: Dp = 0.dp): PaddingValues {
+    val side = ((LocalConfiguration.current.screenWidthDp.dp - max) / 2).coerceAtLeast(0.dp) + least
+    return PaddingValues(start = side, end = side, top = top, bottom = bottom)
+}

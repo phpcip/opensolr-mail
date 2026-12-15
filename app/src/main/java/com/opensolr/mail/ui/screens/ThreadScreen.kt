@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.readable
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -208,7 +209,7 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
                 }
             }
             androidx.compose.runtime.CompositionLocalProvider(com.opensolr.mail.ui.LocalScrollMarks provides threadMarks) {
-            Column(Modifier.fillMaxSize().verticalScroll(threadScroll)) {
+            Column(Modifier.fillMaxSize().verticalScroll(threadScroll).readable()) {
             if (account != null) {
                 Text(
                     account.username, style = MaterialTheme.typography.labelSmall, color = Color(account.color),

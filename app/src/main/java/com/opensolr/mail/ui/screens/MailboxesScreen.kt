@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.sides
 import com.opensolr.mail.ui.band
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -139,7 +140,7 @@ fun MailboxesScreen(vm: AppViewModel) {
             }
         }
         Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = sides()) {
             item(key = "h:unified") { SectionHeader(stringResource(R.string.all_accounts), null, unread["inbox"] ?: 0, "unified" in open) { toggle("unified") } }
             if ("unified" in open) {
                 // The folders in the order the reader set; in reorder mode each has arrows to move it up or down.

@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.sides
 import com.opensolr.mail.Outside
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -175,7 +176,7 @@ fun ContactsScreen(vm: AppViewModel) {
             if (g != null && g.isEmpty() && !rebuilding) {
                 Text(stringResource(R.string.contacts_none), style = MaterialTheme.typography.bodyMedium, color = p.muted, modifier = Modifier.padding(24.dp))
             }
-            LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = sides()) {
                 items(shape.items) { i ->
                     val gi = shape.groupOf(i)
                     if (gi >= 0 && shape.heads[gi] == i) {

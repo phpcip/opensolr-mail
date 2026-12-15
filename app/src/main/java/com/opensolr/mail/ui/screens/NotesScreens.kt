@@ -1,5 +1,7 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.sides
+import com.opensolr.mail.ui.readable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,7 +86,7 @@ fun NotesScreen(vm: AppViewModel, acc: String) {
                     row()
                 }
             }
-            LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = sides()) {
                 items(notes.orEmpty(), key = { it.id }) { n ->
                     Column(Modifier.fillMaxWidth().hapticClickable { vm.go(Screen.NoteEdit(acc, n.id)) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -172,7 +174,7 @@ fun NoteEditScreen(vm: AppViewModel, acc: String, noteId: String?) {
             val noteMarks = remember { com.opensolr.mail.ui.ScrollMarks() }
             Box(Modifier.weight(1f)) {
                 androidx.compose.runtime.CompositionLocalProvider(com.opensolr.mail.ui.LocalScrollMarks provides noteMarks) {
-                Column(Modifier.fillMaxSize().verticalScroll(noteScroll)) {
+                Column(Modifier.fillMaxSize().verticalScroll(noteScroll).readable()) {
                 Field(title, { title = it }, stringResource(R.string.title), Modifier.fillMaxWidth())
                 Hairline()
                 Field(text, { text = it }, stringResource(R.string.note_hint), Modifier.fillMaxWidth(), singleLine = false, minHeight = 400)

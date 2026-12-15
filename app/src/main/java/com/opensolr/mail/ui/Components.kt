@@ -528,7 +528,7 @@ fun ToolRow(tools: List<Tool>, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val view = androidx.compose.ui.platform.LocalView.current
     // Tiles of a row share one height; a label that does not fit on one line takes two, never cut.
-    Row(modifier.fillMaxWidth()) {
+    Row(modifier.readable().fillMaxWidth()) {
         // A short row keeps small tiles, a quarter of the width each, instead of stretching them.
         Dock(Modifier.weight(tools.size.coerceAtLeast(1).toFloat())) {
         tools.forEach { t ->

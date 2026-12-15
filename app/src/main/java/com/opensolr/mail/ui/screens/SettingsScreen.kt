@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.readable
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -92,7 +93,7 @@ fun SettingsScreen(vm: AppViewModel) {
     val settingsMarks = remember { com.opensolr.mail.ui.ScrollMarks() }
     Box(Modifier.fillMaxSize()) {
         androidx.compose.runtime.CompositionLocalProvider(com.opensolr.mail.ui.LocalScrollMarks provides settingsMarks) {
-        Column(Modifier.fillMaxSize().verticalScroll(settingsScroll).padding(horizontal = 20.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(settingsScroll).readable().padding(horizontal = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { ScreenHeader(stringResource(R.string.settings), onBack = { vm.back() }) }
             val allZones = setOf("backup", "updates", "accounts", "opensolr", "index", "preferences", "pref_signature", "pref_search", "pref_reading", "pref_feedback", "pref_swipes", "pref_language")

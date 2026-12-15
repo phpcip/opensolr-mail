@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.sides
 import kotlinx.coroutines.flow.first
 import com.opensolr.mail.ui.band
 import androidx.compose.foundation.background
@@ -642,7 +643,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                 selectedKeys = if (dragOff) base - picked.toSet() else base + picked
             },
             onEnd = { dragBase = null },
-        ), state = listState) {
+        ), contentPadding = sides(), state = listState) {
             if (hasAnswerCard) item(key = "ai") {
                 // The answer shown belongs to the question typed now; another question offers a new one.
                 val mine = vm.aiQuestion == submitted

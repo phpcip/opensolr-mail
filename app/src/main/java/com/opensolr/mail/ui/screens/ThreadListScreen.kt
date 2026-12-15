@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.sides
 import kotlinx.coroutines.flow.first
 import com.opensolr.mail.ui.band
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -278,7 +279,7 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
             // Long press and drag selects every conversation between, as in Opensolr Photos.
             var dragBase by remember { mutableStateOf<Set<String>?>(null) }
             var dragOff by remember { mutableStateOf(false) }
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().dragSelect(
+            LazyColumn(state = listState, contentPadding = sides(), modifier = Modifier.fillMaxSize().dragSelect(
                 listState,
                 order = { groups.filter { !folded(it.key) }.flatMap { g -> g.rows.map { it.acc + ":" + it.threadId } } },
                 onStart = { k ->

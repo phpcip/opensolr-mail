@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.readable
 import com.opensolr.mail.Outside
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -192,7 +193,7 @@ fun ComposeScreen(vm: AppViewModel, init: ComposeInit) {
                 }
             }, tint = p.accent, strong = true)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).readable()) {
             Row(Modifier.fillMaxWidth().hapticClickable { picking = true }.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.from), style = MaterialTheme.typography.bodyMedium, color = p.muted, modifier = Modifier.width(64.dp))
                 Text(identity?.let { if (it.name.isBlank()) it.email else "${it.name} <${it.email}>" }.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
