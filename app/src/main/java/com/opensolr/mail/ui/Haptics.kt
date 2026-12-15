@@ -25,7 +25,7 @@ object Haptics {
         } else {
             if (strong) HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.CLOCK_TICK
         }
-        view.performHapticFeedback(constant)
+        Motor.feel(view, constant)
     }
 
     /** The knock a pull to refresh gives back the moment it takes: a gesture that starts something heavy has to be felt, not only seen. */
@@ -36,7 +36,7 @@ object Haptics {
         } else {
             HapticFeedbackConstants.LONG_PRESS
         }
-        view.performHapticFeedback(constant)
+        Motor.feel(view, constant)
     }
 
     /** The heavy knock of something that matters: a delete, a flag that pins a conversation to the top. */
@@ -47,7 +47,8 @@ object Haptics {
         } else {
             @Suppress("DEPRECATION") view.context.getSystemService(android.os.Vibrator::class.java)
         }
-        if (vibrator == null || !vibrator.hasVibrator()) { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); return }
+        if (vibrator == null || !vibrator.hasVibrator()) { Motor.feel(view, HapticFeedbackConstants.LONG_PRESS); return }
+        if (Motor.plain(view.context)) { Motor.run(view.context, 70); return }
         val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_HEAVY_CLICK)
         else android.os.VibrationEffect.createOneShot(45, 255)
         vibrator.vibrate(effect)
@@ -56,7 +57,7 @@ object Haptics {
     /** The light tap every button, row, tab and chip gives back. */
     fun tap(view: View) {
         if (!enabled) return
-        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        Motor.feel(view, HapticFeedbackConstants.VIRTUAL_KEY)
     }
 
     /** A switch flipping: the platform's on and off feel where it has them, a tap elsewhere. */
@@ -67,7 +68,7 @@ object Haptics {
         } else {
             HapticFeedbackConstants.VIRTUAL_KEY
         }
-        view.performHapticFeedback(constant)
+        Motor.feel(view, constant)
     }
 }
 
