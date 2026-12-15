@@ -46,6 +46,13 @@
     <string name="draft_unreachable">下書きを Fastmail から読み込めませんでした。接続を確認してもう一度お試しください。</string>
     <string name="draft_gone">これはもう下書きではありません。送信または削除されています。</string>
     <string name="forward_unreachable">このメッセージの添付ファイルを読み込めませんでした。接続を確認してもう一度お試しください。</string>
+    <string name="try_again">再試行</string>
+    <string name="body_sign_in">このメッセージはまだこの端末になく、Fastmail が %1$s のサインインを終了しました。読むにはサインインしてください。</string>
+    <string name="body_offline">このメッセージはまだこの端末になく、接続もありません。接続が戻ると自動的に開きます。</string>
+    <string name="body_failed">このメッセージをダウンロードできませんでした。</string>
+    <string name="pictures_failed">このメッセージ内の画像をダウンロードできませんでした。</string>
+    <string name="reply_no_quote">メッセージをダウンロードできなかったため、返信には引用されません。</string>
+    <string name="signed_out_bar">Fastmail が %1$s のサインインを終了しました。再サインインするまで新しいメールは届きません。</string>
     <string name="discard">破棄</string>
     <string name="keep_editing">編集を続ける</string>
     <string name="sending">送信中…</string>

@@ -7,6 +7,7 @@ import com.opensolr.mail.net.AccountSignInException
 import com.opensolr.mail.net.Http
 import com.opensolr.mail.net.RateLimitedException
 import com.opensolr.mail.net.ServiceException
+import com.opensolr.mail.net.SignIns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -55,10 +56,11 @@ class Jmap(private val context: Context, val account: MailAccount) {
         response.use { r ->
             val text = r.body?.string().orEmpty()
             when {
-                r.code == 401 -> throw AccountSignInException(account.key)
+                r.code == 401 -> { SignIns.lost(account.key); throw AccountSignInException(account.key) }
                 r.code == 429 -> throw RateLimitedException(r.header("Retry-After")?.toLongOrNull() ?: 30)
                 !r.isSuccessful -> throw ServiceException("Fastmail answered HTTP ${r.code}")
             }
+            SignIns.back(account.key)
             val responses = JSONObject(text).getJSONArray("methodResponses")
             val map = HashMap<String, Pair<String, JSONObject>>()
             for (i in 0 until responses.length()) {

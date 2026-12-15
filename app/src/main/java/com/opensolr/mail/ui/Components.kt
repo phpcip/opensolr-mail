@@ -432,6 +432,20 @@ fun Notice(text: String, title: String? = null) {
     }
 }
 
+/** A small pill of words: one size wherever it stands, whatever the scale of the message above it. */
+@Composable
+fun TextPill(label: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val press = rememberPress()
+    Row(
+        Modifier.tile(press, fill = p.pillFill, rim = p.headRim) { Haptics.tap(view); onClick() }.padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = press.tint(p.accent), maxLines = 1)
+    }
+}
+
 /** The big screen title with its back arrow, as in Opensolr Photos. */
 @Composable
 fun ScreenHeader(title: String, onBack: (() -> Unit)?) {

@@ -46,6 +46,13 @@
     <string name="draft_unreachable">暂时无法从 Fastmail 读取草稿。请在有网络时重试。</string>
     <string name="draft_gone">这已不是草稿：已发送或删除。</string>
     <string name="forward_unreachable">暂时无法读取此邮件的附件。请在有网络时重试。</string>
+    <string name="try_again">重试</string>
+    <string name="body_sign_in">此邮件尚未下载到本设备，且 Fastmail 已结束 %1$s 的登录。请登录后阅读。</string>
+    <string name="body_offline">此邮件尚未下载到本设备，且当前没有网络。网络恢复后会自动打开。</string>
+    <string name="body_failed">无法下载此邮件。</string>
+    <string name="pictures_failed">无法下载此邮件中的图片。</string>
+    <string name="reply_no_quote">无法下载此邮件，因此回复中不会引用它。</string>
+    <string name="signed_out_bar">Fastmail 已结束 %1$s 的登录。重新登录之前，新邮件不会到达这里。</string>
     <string name="discard">放弃</string>
     <string name="keep_editing">继续编辑</string>
     <string name="sending">正在发送…</string>

@@ -8,6 +8,7 @@ import com.opensolr.mail.data.MailAccount
 import com.opensolr.mail.net.AccountSignInException
 import com.opensolr.mail.net.Http
 import com.opensolr.mail.net.ServiceException
+import com.opensolr.mail.net.SignIns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -101,6 +102,7 @@ object FastmailAuth {
         )
         store.saveTokens(account.key, refresh, access, expiresAt)
         store.put(account)
+        SignIns.back(account.key)
         account
     }
 
@@ -120,7 +122,8 @@ object FastmailAuth {
         return lock.withLock {
             val cached = store.accessToken(key)
             if (!force && cached != null && cached.second - 60_000 > System.currentTimeMillis()) return@withLock cached.first
-            val refresh = store.refreshToken(key) ?: throw AccountSignInException(key)
+            val refresh = store.refreshToken(key) ?: run { SignIns.lost(key); throw AccountSignInException(key) }
+            if (SignIns.justRefused(key, refresh)) throw AccountSignInException(key)
             val tok = withContext(Dispatchers.IO) {
                 tokenCall(
                     FormBody.Builder()
@@ -130,7 +133,7 @@ object FastmailAuth {
                         .add("resource", RESOURCE)
                         .build()
                 )
-            } ?: throw AccountSignInException(key)
+            } ?: run { SignIns.lost(key, refresh); throw AccountSignInException(key) }
             val access = tok.getString("access_token")
             store.saveTokens(
                 key,
@@ -138,6 +141,7 @@ object FastmailAuth {
                 access,
                 System.currentTimeMillis() + tok.optLong("expires_in", 3600) * 1000,
             )
+            SignIns.back(key)
             access
         }
     }

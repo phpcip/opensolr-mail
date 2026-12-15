@@ -22,7 +22,8 @@ import java.io.File
 /** One message body. Scripts never run; remote images only when allowed; inline images (cid:) come from the message itself. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun MailWebView(html: String, acc: String, attachments: List<Attachment>, remoteImages: Boolean, modifier: Modifier = Modifier, onEdgeDrag: (Float) -> Unit = {}, onEdgeFling: (Float) -> Unit = {}, onZoomed: (Boolean) -> Unit = {}) {
+fun MailWebView(html: String, acc: String, attachments: List<Attachment>, remoteImages: Boolean, modifier: Modifier = Modifier, onEdgeDrag: (Float) -> Unit = {}, onEdgeFling: (Float) -> Unit = {}, onZoomed: (Boolean) -> Unit = {}, attempt: Int = 0, onPictureMissing: () -> Unit = {}) {
+    val pictureMissing by androidx.compose.runtime.rememberUpdatedState(onPictureMissing)
     val zoomedNow by androidx.compose.runtime.rememberUpdatedState(onZoomed)
     val textZoom = com.opensolr.mail.data.AppPrefs(androidx.compose.ui.platform.LocalContext.current).textScale
     val edgeDrag by androidx.compose.runtime.rememberUpdatedState(onEdgeDrag)
@@ -94,7 +95,7 @@ fun MailWebView(html: String, acc: String, attachments: List<Attachment>, remote
                     if (e.actionMasked != android.view.MotionEvent.ACTION_UP) tracker?.addMovement(android.view.MotionEvent.obtain(e).also { it.setLocation(e.rawX, e.rawY) })
                     false
                 }
-                webViewClient = MailClient(ctx, acc, attachments)
+                webViewClient = MailClient(ctx, acc, attachments) { post { pictureMissing() } }
             }
         },
         update = { w ->
@@ -104,16 +105,18 @@ fun MailWebView(html: String, acc: String, attachments: List<Attachment>, remote
             if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING)) {
                 androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, dark)
             }
-            w.settings.blockNetworkImage = !remoteImages
+            // This setting stops the message's own pictures (cid:) too, so with any of those it stays off and the client
+            // alone turns away what comes from the web.
+            w.settings.blockNetworkImage = !remoteImages && !html.contains("cid:", ignoreCase = true)
             w.settings.blockNetworkLoads = !remoteImages
-            (w.webViewClient as? MailClient)?.attachments = attachments
+            (w.webViewClient as? MailClient)?.let { it.attachments = attachments; it.remote = remoteImages }
             val doc = "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
                 "<style>body{margin:12px;font-family:sans-serif;font-size:15px;line-height:1.45;color:#111;overflow-wrap:break-word}td,th{overflow-wrap:normal;word-break:normal}" +
                 "img{max-width:100%;height:auto}pre{white-space:pre-wrap}blockquote{margin:0 0 0 8px;padding-left:8px;border-left:2px solid #d9d4cc}" +
                 "</style></head><body>" +
                 html + "</body></html>"
-            // Allowing pictures loads the message again, so they appear at once.
-            val tag = doc.hashCode() * 31 + if (remoteImages) 1 else 0
+            // Allowing pictures, or asking again for the message's own, loads the message again, so they appear at once.
+            val tag = (doc.hashCode() * 31 + attempt) * 31 + if (remoteImages) 1 else 0
             if (w.tag != tag) {
                 w.tag = tag
                 w.loadDataWithBaseURL(null, doc, "text/html", "utf-8", null)
@@ -122,7 +125,10 @@ fun MailWebView(html: String, acc: String, attachments: List<Attachment>, remote
     )
 }
 
-private class MailClient(private val context: Context, private val acc: String, var attachments: List<Attachment>) : WebViewClient() {
+private class MailClient(private val context: Context, private val acc: String, var attachments: List<Attachment>, private val onPictureMissing: () -> Unit) : WebViewClient() {
+
+    /** Whether anything may be fetched from the web for this message. */
+    @Volatile var remote = false
 
     /** A message wider than the screen (a fixed-width newsletter) opens zoomed out to fit it; one that fits is left as it is. */
     override fun onPageFinished(view: WebView, url: String?) {
@@ -145,7 +151,7 @@ private class MailClient(private val context: Context, private val acc: String, 
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         val uri: Uri = request.url
-        if (uri.scheme != "cid") return null
+        if (uri.scheme != "cid") return if (remote || uri.scheme?.lowercase() !in WEB) null else blank()
         val cid = uri.schemeSpecificPart.trim('<', '>')
         val att = attachments.firstOrNull { it.cid?.trim('<', '>') == cid } ?: return empty()
         val account = AccountStore.get(context).get(acc) ?: return empty()
@@ -154,10 +160,19 @@ private class MailClient(private val context: Context, private val acc: String, 
             val file = File(dir, att.blobId.filter { it.isLetterOrDigit() || it == '-' || it == '_' })
             if (!file.exists()) runBlocking { Jmap(context, account).download(att.blobId, att.name, att.type, file) }
             WebResourceResponse(att.type.ifBlank { "image/*" }, null, file.inputStream())
-        }.getOrElse { empty() }
+        }.getOrElse { onPictureMissing(); empty() }
     }
 
-    private fun empty() = WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
+    // An empty picture where one from the web is not allowed: no broken-picture mark, nothing asked from its sender.
+    private fun blank() = WebResourceResponse("image/gif", null, 200, "OK", mapOf("Cache-Control" to "no-store"), BLANK.inputStream())
+
+    private companion object {
+        val WEB = setOf("http", "https", "ftp", "ws", "wss")
+        val BLANK: ByteArray = android.util.Base64.decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", android.util.Base64.DEFAULT)
+    }
+
+    // Never kept, so a picture asked for again is really asked for.
+    private fun empty() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", mapOf("Cache-Control" to "no-store"), "".byteInputStream())
 }
 
 /** The message WebView, able to tell how wide its content is, to open every message fitted to the screen. */

@@ -49,9 +49,10 @@ object Replies {
             Kind.FORWARD -> if (m.subject.startsWith("Fwd:", true)) m.subject else "Fwd: ${m.subject}"
             else -> if (m.subject.startsWith("Re:", true)) m.subject else "Re: ${m.subject}"
         }
-        val body = m.bodyText?.takeIf { it.isNotBlank() } ?: m.preview
+        // A message not downloaded is never quoted by its preview, which is only its first words on one line.
+        val body = if (m.bodyHtml == null) "" else m.bodyText?.takeIf { it.isNotBlank() } ?: m.preview
         val date = com.opensolr.mail.ui.fmtDate(m.received)
-        val quote = if (kind == Kind.FORWARD) {
+        val quote = if (body.isEmpty() && m.bodyHtml == null) "" else if (kind == Kind.FORWARD) {
             "\n\n" + AppText.s(R.string.fwd_header) + "\n" +
                 AppText.s(R.string.from) + ": " + m.from.joinToString { it.formatted() } + "\n" +
                 AppText.s(R.string.fwd_date) + ": " + date + "\n" +

@@ -64,6 +64,7 @@ import com.opensolr.mail.ui.ComposeInit
 import com.opensolr.mail.ui.Hairline
 import com.opensolr.mail.ui.IconBtn
 import com.opensolr.mail.ui.MailWebView
+import com.opensolr.mail.ui.TextPill
 import com.opensolr.mail.ui.Screen
 import com.opensolr.mail.ui.TopBar
 import com.opensolr.mail.ui.bottomInset
@@ -88,6 +89,13 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
     var messages by remember { mutableStateOf<List<Message>>(emptyList()) }
     var arrivedNew by remember(threadId) { mutableStateOf<Set<String>?>(null) }
     val bodies = remember { mutableStateMapOf<String, Message>() }
+    // the open messages whose words could not be downloaded, and why
+    val unread = remember { mutableStateMapOf<String, AppViewModel.Missing>() }
+    var bodyTick by remember { mutableStateOf(0) }
+    // the messages whose own pictures could not be downloaded, and how many times they were asked for again
+    val noPictures = remember { mutableStateMapOf<String, Boolean>() }
+    val pictureTick = remember { mutableStateMapOf<String, Int>() }
+    val signedOut = acc in vm.needsLogin
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     // Header details unfold per message: only the one tapped opens.
     val details = remember { mutableStateMapOf<String, Boolean>() }
@@ -147,11 +155,20 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
     LaunchedEffect(expanded.toMap()) {
         if (messages.isNotEmpty()) vm.threadOpen[acc + ":" + threadId] = expanded.filterValues { it }.keys.toSet()
     }
-    LaunchedEffect(messages, expanded.toMap()) { com.opensolr.mail.ui.guarded {
-            val missing = messages.filter { expanded[it.id] == true && bodies[it.id] == null }
-            if (missing.isNotEmpty()) vm.bodies(missing).forEach { bodies[it.id] = it }
+    // A message shows only once it is downloaded; until then the screen says why it is not, never its preview as if it were
+    // the message. Signed out, nothing is asked twice: signing in brings the rest.
+    LaunchedEffect(messages, expanded.toMap(), bodyTick, signedOut) { com.opensolr.mail.ui.guarded {
+            val missing = messages.filter { expanded[it.id] == true && bodies[it.id] == null && !(signedOut && unread[it.id] == AppViewModel.Missing.SIGN_IN) }
+            if (missing.isNotEmpty()) {
+                val r = vm.bodies(missing)
+                r.messages.forEach { if (it.bodyHtml != null) { bodies[it.id] = it; unread.remove(it.id) } else unread[it.id] = r.why ?: AppViewModel.Missing.FAILED }
+            }
         }
     }
+    val waitsForNetwork = unread.values.any { it == AppViewModel.Missing.OFFLINE }
+    LaunchedEffect(waitsForNetwork) { if (waitsForNetwork && com.opensolr.mail.net.Online.await(context, 600_000)) bodyTick++ }
+    fun askPictures(id: String) { noPictures.remove(id); pictureTick[id] = (pictureTick[id] ?: 0) + 1 }
+    LaunchedEffect(signedOut) { if (!signedOut) noPictures.keys.toList().forEach { askPictures(it) } }
 
     val latest = messages.firstOrNull()
     val subject = messages.lastOrNull()?.subject.orEmpty()
@@ -163,7 +180,8 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
             val d = withContext(Dispatchers.IO) { Replies.build(kind, full, vm.db.identities(acc)) }
             val att = kind == Replies.Kind.FORWARD
             // A forward takes the message's files along; until they are known it does not open, or it would leave without them.
-            if (att && m.hasAttachment && full.bodyHtml == null) { vm.toast(R.string.forward_unreachable); return@launch }
+            if (att && full.bodyHtml == null) { vm.toast(if (m.hasAttachment) R.string.forward_unreachable else R.string.body_failed); return@launch }
+            if (full.bodyHtml == null) vm.toast(R.string.reply_no_quote)
             vm.go(
                 Screen.Compose(
                     ComposeInit(
@@ -241,14 +259,28 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
                             IconBtn(R.drawable.ic_forward, { reply(Replies.Kind.FORWARD, m) })
                             IconBtn(R.drawable.ic_copy, {
                                 val full = bodies[m.id]
-                                copy(full?.bodyText?.takeIf { it.isNotBlank() } ?: full?.bodyHtml?.let { com.opensolr.mail.jmap.Html.toText(it) } ?: m.preview)
+                                if (full == null) vm.toast(R.string.body_failed)
+                                else copy(full.bodyText?.takeIf { it.isNotBlank() } ?: com.opensolr.mail.jmap.Html.toText(full.bodyHtml.orEmpty()))
                             })
                         }
                         if (m.draft) Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                             ImagePill(R.drawable.ic_compose, stringResource(R.string.edit_draft)) { vm.editDraft(acc, m.id) }
                         }
                         val full = bodies[m.id]
-                        if (full == null) {
+                        val why = unread[m.id]
+                        if (full == null && why != null) {
+                            NotHere(
+                                when (why) {
+                                    AppViewModel.Missing.SIGN_IN -> stringResource(R.string.body_sign_in, account?.username.orEmpty())
+                                    AppViewModel.Missing.OFFLINE -> stringResource(R.string.body_offline)
+                                    AppViewModel.Missing.FAILED -> stringResource(R.string.body_failed)
+                                },
+                                stringResource(if (why == AppViewModel.Missing.SIGN_IN) R.string.tool_sign_in else R.string.try_again),
+                            ) {
+                                if (why == AppViewModel.Missing.SIGN_IN) vm.startFastmailSignIn(context)
+                                else { unread.remove(m.id); bodyTick++ }
+                            }
+                        } else if (full == null) {
                             Text(stringResource(R.string.loading), style = MaterialTheme.typography.bodySmall, color = p.muted, modifier = Modifier.padding(16.dp))
                         } else {
                             // The message itself shows; the quoted history under it is folded, one tap opens it.
@@ -256,7 +288,7 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
                             val hideQuoted = stringResource(R.string.hide_quoted)
                             val folded = remember(full.bodyHtml, full.bodyText) {
                                 val raw = full.bodyHtml.orEmpty()
-                                if (raw.isBlank()) com.opensolr.mail.jmap.Html.fromTextFolded(full.bodyText ?: m.preview, "", "")
+                                if (raw.isBlank()) com.opensolr.mail.jmap.Html.fromTextFolded(full.bodyText.orEmpty(), "", "")
                                 else com.opensolr.mail.jmap.Html.foldQuotes(raw, "", "")
                             }
                             // The pill that opens the history is the app's own, under the message, so it is the same size in
@@ -283,6 +315,11 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
                                     }
                                 }
                             }
+                            // The message's own pictures come from Fastmail, apart from its words; they are asked for again from here.
+                            if (noPictures[m.id] == true) NotHere(
+                                stringResource(R.string.pictures_failed),
+                                stringResource(if (signedOut) R.string.tool_sign_in else R.string.load_images),
+                            ) { if (signedOut) vm.startFastmailSignIn(context) else askPictures(m.id) }
                             // At most a screen tall: inside it the message moves freely in every direction at once, as the
                             // finger goes (zoomed or not); at its top or bottom edge the drag carries on to the conversation.
                             val maxBody = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 190).coerceAtLeast(240).dp
@@ -292,6 +329,7 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
                             MailWebView(
                                 html, acc, full.attachments, allow,
                                 if (isZoomed) Modifier.fillMaxWidth().heightIn(min = 40.dp, max = maxBody) else Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                                attempt = pictureTick[m.id] ?: 0, onPictureMissing = { noPictures[m.id] = true },
                                 onZoomed = { z -> zoomed[m.id] = z },
                                 onEdgeDrag = { dy -> threadScroll.dispatchRawDelta(-dy) },
                                 onEdgeFling = { vy -> scope.launch(com.opensolr.mail.ui.Guard) { threadScroll.animateScrollBy(-vy * 0.35f) } },
@@ -299,11 +337,12 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
                             // The quoted history, under its pill, in a view of its own: the pill stays between message and quote.
                             if (hasQuote) {
                                 Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                                    QuotePill(if (quoteOpen) hideQuoted else quoted) { quotes[m.id] = !quoteOpen }
+                                    TextPill(if (quoteOpen) hideQuoted else quoted) { quotes[m.id] = !quoteOpen }
                                 }
                                 if (quoteOpen) MailWebView(
                                     quoteHtml, acc, full.attachments, allow,
                                     Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                                    attempt = pictureTick[m.id] ?: 0, onPictureMissing = { noPictures[m.id] = true },
                                     onZoomed = {},
                                     onEdgeDrag = { dy -> threadScroll.dispatchRawDelta(-dy) },
                                     onEdgeFling = { vy -> scope.launch(com.opensolr.mail.ui.Guard) { threadScroll.animateScrollBy(-vy * 0.35f) } },
@@ -469,21 +508,17 @@ private fun AddressLine(label: String, list: List<com.opensolr.mail.data.Address
 private fun BarBtn(icon: Int, onClick: () -> Unit, tint: Color? = null, strong: Boolean = false) =
     IconBtn(icon, onClick, tint = tint, strong = strong, modifier = Modifier.padding(3.dp).height(44.dp))
 
-/** A small pill for the remote-picture choices: a line icon and a short label, in the accent. */
-// Show / hide the quoted history under a message: one size, whatever the message's own scale.
+/** What is not on this device, and the one button that brings it. */
 @Composable
-private fun QuotePill(label: String, onClick: () -> Unit) {
+private fun NotHere(text: String, button: String, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val view = androidx.compose.ui.platform.LocalView.current
-    val press = rememberPress()
-    Row(
-        Modifier.tile(press, fill = p.pillFill, rim = p.headRim) { com.opensolr.mail.ui.Haptics.tap(view); onClick() }.padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = press.tint(p.accent), maxLines = 1)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = p.ink)
+        TextPill(button, onClick)
     }
 }
 
+/** A small pill for the remote-picture choices: a line icon and a short label, in the accent. */
 @Composable
 private fun ImagePill(icon: Int, label: String, onClick: () -> Unit) {
     val p = LocalPalette.current

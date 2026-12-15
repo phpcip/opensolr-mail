@@ -71,7 +71,13 @@ object AttachmentDownloads {
         val url = Jmap(context, account).downloadUrlOf(a.blobId, a.name, a.type)
         val type = typeOf(a)
         existing(dm, url)?.let { return@withContext Result.Done(it, type) }
-        val token = FastmailAuth.accessToken(context, account.key, false)
+        val token = try {
+            FastmailAuth.accessToken(context, account.key, false)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return@withContext Result.Failed(if (e is com.opensolr.mail.net.AccountSignInException) e.message.orEmpty() else context.getString(com.opensolr.mail.R.string.err_generic))
+        }
         val request = DownloadManager.Request(Uri.parse(url))
             .addRequestHeader("Authorization", "Bearer $token")
             .setTitle(fileName(a))

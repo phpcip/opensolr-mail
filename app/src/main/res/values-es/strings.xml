@@ -46,6 +46,13 @@
     <string name="draft_unreachable">No se pudo leer el borrador de Fastmail ahora. Inténtalo de nuevo cuando haya conexión.</string>
     <string name="draft_gone">Ya no es un borrador: se envió o se eliminó.</string>
     <string name="forward_unreachable">No se pudieron leer los archivos de este mensaje ahora. Inténtalo de nuevo cuando haya conexión.</string>
+    <string name="try_again">Reintentar</string>
+    <string name="body_sign_in">Este mensaje aún no está en este dispositivo y Fastmail cerró la sesión de %1$s. Inicia sesión para leerlo.</string>
+    <string name="body_offline">Este mensaje aún no está en este dispositivo y no hay conexión. Se abrirá solo cuando vuelva la conexión.</string>
+    <string name="body_failed">No se pudo descargar este mensaje.</string>
+    <string name="pictures_failed">No se pudieron descargar las imágenes de este mensaje.</string>
+    <string name="reply_no_quote">No se pudo descargar el mensaje, así que no se cita en la respuesta.</string>
+    <string name="signed_out_bar">Fastmail cerró la sesión de %1$s. El correo nuevo no llega aquí hasta que vuelvas a iniciar sesión.</string>
     <string name="discard">Descartar</string>
     <string name="keep_editing">Seguir editando</string>
     <string name="sending">Enviando…</string>

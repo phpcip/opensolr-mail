@@ -46,6 +46,13 @@
     <string name="draft_unreachable">Der Entwurf konnte gerade nicht von Fastmail gelesen werden. Versuche es mit Verbindung erneut.</string>
     <string name="draft_gone">Das ist kein Entwurf mehr: Er wurde gesendet oder gelöscht.</string>
     <string name="forward_unreachable">Die Dateien dieser Nachricht konnten gerade nicht gelesen werden. Versuche es mit Verbindung erneut.</string>
+    <string name="try_again">Erneut versuchen</string>
+    <string name="body_sign_in">Diese Nachricht ist noch nicht auf diesem Gerät, und Fastmail hat die Anmeldung für %1$s beendet. Melde dich an, um sie zu lesen.</string>
+    <string name="body_offline">Diese Nachricht ist noch nicht auf diesem Gerät und es gibt keine Verbindung. Sie öffnet sich von selbst, sobald die Verbindung zurück ist.</string>
+    <string name="body_failed">Diese Nachricht konnte nicht heruntergeladen werden.</string>
+    <string name="pictures_failed">Die Bilder in dieser Nachricht konnten nicht heruntergeladen werden.</string>
+    <string name="reply_no_quote">Die Nachricht konnte nicht heruntergeladen werden und wird in der Antwort nicht zitiert.</string>
+    <string name="signed_out_bar">Fastmail hat die Anmeldung für %1$s beendet. Neue E-Mails kommen hier erst an, wenn du dich neu anmeldest.</string>
     <string name="discard">Verwerfen</string>
     <string name="keep_editing">Weiter bearbeiten</string>
     <string name="sending">Wird gesendet…</string>

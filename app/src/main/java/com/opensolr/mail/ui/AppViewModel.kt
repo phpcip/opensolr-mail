@@ -28,6 +28,7 @@ import com.opensolr.mail.index.SolrClient
 import com.opensolr.mail.jmap.MailActions
 import com.opensolr.mail.jmap.MailSync
 import com.opensolr.mail.net.AccountSignInException
+import com.opensolr.mail.net.SignIns
 import com.opensolr.mail.net.Http
 import com.opensolr.mail.net.Online
 import com.opensolr.mail.net.SignInRequiredException
@@ -364,7 +365,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     FastmailAuth.isCallback(uri) -> {
                         val a = FastmailAuth.finish(ctx, uri)
-                        needsLogin = needsLogin - a.key
                         if (a.calendarSync) runCatching { CalendarSync.ensureAccount(ctx, a.username) }
                         refresh()
                         Work.schedule(ctx)
@@ -416,6 +416,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { CalendarSync.removeAccount(ctx, a.username) }
                 withContext(Dispatchers.IO) { db.forgetAccount(a.key) }
                 store.remove(a.key)
+                SignIns.back(a.key)
             }
             if (prefs.signedIn) Work.index(ctx)
             home(Screen.List(View.Unified(Role.INBOX)))
@@ -483,16 +484,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }.awaitAll()
         }
         val arrived = ArrayList<Message>()
-        val signIn = HashSet<String>()
         var error: String? = null
         results.forEach { r ->
             r.onSuccess { arrived += it }
             r.onFailure { e ->
-                if (e is AccountSignInException) signIn += e.accountKey
+                if (e is AccountSignInException) SignIns.lost(e.accountKey)
                 else if (error == null) error = e.message ?: ctx.getString(R.string.err_generic)
             }
         }
-        if (signIn.isNotEmpty()) needsLogin = needsLogin + signIn
         arrived.forEach { db.markNotified(it.acc, it.id) }
         runCatching { Notifier.cancelGone(ctx) }
         // only what this sync queued goes to the index; a stopped index stays stopped
@@ -525,12 +524,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         db.withoutCopies(db.thread(acc, threadId))
     }
 
+    /** Why a message's words are not on this device: its account is signed out, there is no connection, or the download failed. */
+    enum class Missing { SIGN_IN, OFFLINE, FAILED }
+
+    /** Messages with their bodies; [why] says what kept the ones still without a body from coming. */
+    class Bodies(val messages: kotlin.collections.List<Message>, val why: Missing?)
+
     /** Bodies of every message in [list] that has none yet, in one request per account. */
-    suspend fun bodies(list: kotlin.collections.List<Message>): kotlin.collections.List<Message> = withContext(Dispatchers.IO) {
+    suspend fun bodies(list: kotlin.collections.List<Message>): Bodies = withContext(Dispatchers.IO) {
+        var why: Missing? = null
         list.filter { it.bodyHtml == null }.groupBy { it.acc }.forEach { (acc, ms) ->
-            store.get(acc)?.let { a -> runCatching { sync.fetchBodies(a, ms.map { it.id }) } }
+            val a = store.get(acc) ?: return@forEach
+            try {
+                sync.fetchBodies(a, ms.map { it.id })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                why = missing(e)
+            }
         }
-        list.groupBy { it.acc }.flatMap { (acc, ms) -> db.messages(acc, ms.map { it.id }) }
+        Bodies(list.groupBy { it.acc }.flatMap { (acc, ms) -> db.messages(acc, ms.map { it.id }) }, why)
+    }
+
+    private suspend fun missing(e: Exception): Missing = when {
+        e is AccountSignInException -> Missing.SIGN_IN
+        e is java.io.IOException && e !is com.opensolr.mail.net.ServiceException && !Online.await(ctx, 1_000) -> Missing.OFFLINE
+        else -> Missing.FAILED
     }
 
     suspend fun body(m: Message): Message = withContext(Dispatchers.IO) {
@@ -1206,6 +1225,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         MailIndexer(app).restore()
+        viewModelScope.launch { SignIns.needed.collect { needsLogin = it } }
         viewModelScope.launch {
             AppPrefs.sessionEnded.collect { if (it > 0 && !prefs.signedIn) { signedIn = false; limits = null } }
         }

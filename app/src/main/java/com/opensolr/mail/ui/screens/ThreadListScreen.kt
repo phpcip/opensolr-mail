@@ -87,6 +87,24 @@ fun viewTitle(vm: AppViewModel, view: View): String = when (view) {
     is View.Box -> androidx.compose.runtime.remember(view) { vm.db.mailbox(view.acc, view.mailboxId)?.name ?: "" }
 }
 
+/** Above the list while an account is signed out of Fastmail: what that means, and the button that signs it in again. */
+@Composable
+private fun SignedOutBar(vm: AppViewModel, accounts: List<com.opensolr.mail.data.MailAccount>) {
+    val names = accounts.filter { it.key in vm.needsLogin }.joinToString(", ") { it.username }
+    if (names.isEmpty()) return
+    val p = LocalPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().background(p.band).readable().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.signed_out_bar, names), style = MaterialTheme.typography.bodyMedium, color = p.ink, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        com.opensolr.mail.ui.TextPill(stringResource(R.string.tool_sign_in)) { vm.startFastmailSignIn(context) }
+    }
+    Hairline()
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ThreadListScreen(vm: AppViewModel, view: View) {
@@ -284,6 +302,7 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
             }
         }
         Hairline()
+        SignedOutBar(vm, accounts)
         RefreshBox(refreshing = vm.busy, onRefresh = { vm.refresh(manual = true) }, modifier = Modifier.weight(1f)) {
             // Long press and drag selects every conversation between, as in Opensolr Photos.
             var dragBase by remember { mutableStateOf<Set<String>?>(null) }

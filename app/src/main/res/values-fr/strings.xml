@@ -46,6 +46,13 @@
     <string name="draft_unreachable">Le brouillon n\'a pas pu être lu sur Fastmail. Réessayez avec une connexion.</string>
     <string name="draft_gone">Ce n\'est plus un brouillon : il a été envoyé ou supprimé.</string>
     <string name="forward_unreachable">Les fichiers de ce message n\'ont pas pu être lus. Réessayez avec une connexion.</string>
+    <string name="try_again">Réessayer</string>
+    <string name="body_sign_in">Ce message n\'est pas encore sur cet appareil et Fastmail a mis fin à la connexion de %1$s. Connectez-vous pour le lire.</string>
+    <string name="body_offline">Ce message n\'est pas encore sur cet appareil et il n\'y a pas de connexion. Il s\'ouvrira tout seul au retour de la connexion.</string>
+    <string name="body_failed">Ce message n\'a pas pu être téléchargé.</string>
+    <string name="pictures_failed">Les images de ce message n\'ont pas pu être téléchargées.</string>
+    <string name="reply_no_quote">Le message n\'a pas pu être téléchargé, il n\'est donc pas cité dans la réponse.</string>
+    <string name="signed_out_bar">Fastmail a mis fin à la connexion de %1$s. Les nouveaux messages n\'arrivent plus ici tant que vous ne vous reconnectez pas.</string>
     <string name="discard">Supprimer</string>
     <string name="keep_editing">Continuer</string>
     <string name="sending">Envoi…</string>

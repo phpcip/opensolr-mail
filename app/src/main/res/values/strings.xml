@@ -50,6 +50,13 @@
     <string name="draft_unreachable">The draft could not be read from Fastmail now. Try again when there is a connection.</string>
     <string name="draft_gone">This is no longer a draft: it was sent or deleted.</string>
     <string name="forward_unreachable">The files of this message could not be read now. Try again when there is a connection.</string>
+    <string name="try_again">Try again</string>
+    <string name="body_sign_in">This message is not on this device yet, and Fastmail ended the sign-in for %1$s. Sign in to read it.</string>
+    <string name="body_offline">This message is not on this device yet and there is no connection. It opens by itself when the connection is back.</string>
+    <string name="body_failed">This message could not be downloaded.</string>
+    <string name="pictures_failed">The pictures inside this message could not be downloaded.</string>
+    <string name="reply_no_quote">The message could not be downloaded, so it is not quoted in the reply.</string>
+    <string name="signed_out_bar">Fastmail ended the sign-in for %1$s. New mail does not arrive here until you sign in again.</string>
     <string name="discard">Discard</string>
     <string name="keep_editing">Keep editing</string>
     <string name="sending">Sending…</string>

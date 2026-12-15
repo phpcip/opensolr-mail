@@ -46,6 +46,13 @@
     <string name="draft_unreachable">Ciorna n-a putut fi citită acum din Fastmail. Încearcă din nou când ai conexiune.</string>
     <string name="draft_gone">Nu mai e ciornă: a fost trimisă sau ștearsă.</string>
     <string name="forward_unreachable">Fișierele acestui mesaj n-au putut fi citite acum. Încearcă din nou când ai conexiune.</string>
+    <string name="try_again">Încearcă din nou</string>
+    <string name="body_sign_in">Mesajul nu e încă pe acest dispozitiv, iar Fastmail a închis autentificarea pentru %1$s. Autentifică-te ca să-l citești.</string>
+    <string name="body_offline">Mesajul nu e încă pe acest dispozitiv și nu există conexiune. Se deschide singur când revine conexiunea.</string>
+    <string name="body_failed">Mesajul n-a putut fi descărcat.</string>
+    <string name="pictures_failed">Imaginile din acest mesaj n-au putut fi descărcate.</string>
+    <string name="reply_no_quote">Mesajul n-a putut fi descărcat, deci nu e citat în răspuns.</string>
+    <string name="signed_out_bar">Fastmail a închis autentificarea pentru %1$s. Mailurile noi nu mai ajung aici până nu te autentifici din nou.</string>
     <string name="discard">Renunță</string>
     <string name="keep_editing">Continuă</string>
     <string name="sending">Se trimite…</string>
