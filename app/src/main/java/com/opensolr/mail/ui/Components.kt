@@ -141,7 +141,7 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable () 
 
 /** Top bar while items are selected: a check and the count in the accent, as in Opensolr Photos; a tap on either clears the selection. */
 @Composable
-fun SelectionBar(count: Int, onClear: () -> Unit, actions: @Composable () -> Unit = {}) {
+fun SelectionBar(count: Int, onClear: () -> Unit, line: Boolean = true, actions: @Composable () -> Unit = {}) {
     val p = LocalPalette.current
     val view = androidx.compose.ui.platform.LocalView.current
     Row(
@@ -161,7 +161,7 @@ fun SelectionBar(count: Int, onClear: () -> Unit, actions: @Composable () -> Uni
         }
         Dock(Modifier.padding(end = 4.dp), fill = false) { actions() }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
+    if (line) Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
 }
 
 /** A monochrome line icon on a bordered square button. */

@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.readable
 import com.opensolr.mail.ui.sides
 import kotlinx.coroutines.flow.first
 import com.opensolr.mail.ui.band
@@ -242,7 +243,7 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
         else SelectionBar(selected.size, onClear = { selectedKeys = emptySet() })
         // The tools on a row of their own, as on the search screen, so the title keeps the top row.
         Row(
-            Modifier.fillMaxWidth().background(p.toolFill).padding(horizontal = 10.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().background(p.toolFill).readable().padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             com.opensolr.mail.ui.Dock(fill = false) {

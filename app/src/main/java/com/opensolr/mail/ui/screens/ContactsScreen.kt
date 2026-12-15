@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.readable
 import com.opensolr.mail.ui.sides
 import com.opensolr.mail.Outside
 import android.net.Uri
@@ -146,7 +147,7 @@ fun ContactsScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize().background(p.paper)) {
         TopBar(stringResource(R.string.contacts_title), onBack = { vm.back() })
-        Row(Modifier.fillMaxWidth().background(p.band).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(p.band).readable().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_search), null, tint = p.muted, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f)) {

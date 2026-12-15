@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.readable
 import com.opensolr.mail.ui.sides
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -162,7 +163,7 @@ fun ChatScreen(vm: AppViewModel) {
         }
         Hairline()
         Row(
-            Modifier.fillMaxWidth().background(p.toolFill).padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp + bottomInset()),
+            Modifier.fillMaxWidth().background(p.toolFill).readable().padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp + bottomInset()),
             verticalAlignment = Alignment.Bottom,
         ) {
             com.opensolr.mail.ui.OutlinedTextBox(

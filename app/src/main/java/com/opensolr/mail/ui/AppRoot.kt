@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -43,15 +47,19 @@ import kotlinx.coroutines.delay
 @Composable
 fun topInset(): Dp = maxOf(WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), 24.dp)
 
+/** The bar with buttons at the foot of the screen (three buttons, a tablet's taskbar): every screen ends above it. Nothing with gestures. */
 @Composable
-fun bottomInset(): Dp = maxOf(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), 16.dp)
+private fun buttonsBar(): Dp = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
+
+@Composable
+fun bottomInset(): Dp = maxOf(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - buttonsBar(), 16.dp)
 
 @Composable
 fun AppRoot(vm: AppViewModel) {
     val p = LocalPalette.current
     val accounts by vm.store.accounts.collectAsState()
 
-    Box(Modifier.fillMaxSize().background(p.paper).padding(top = topInset()).imePadding()) {
+    Box(Modifier.fillMaxSize().background(p.paper).padding(top = topInset()).windowInsetsPadding(WindowInsets.tappableElement.only(WindowInsetsSides.Bottom)).imePadding()) {
         when {
             accounts.isEmpty() -> SetupScreen(vm)
             else -> {

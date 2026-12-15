@@ -339,7 +339,7 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
         Column(Modifier.fillMaxWidth()) {
             // The buttons share the whole width of one dock, a fine line apart.
             com.opensolr.mail.ui.Dock(
-                Modifier.fillMaxWidth().padding(bottom = bottomInset()).padding(horizontal = 10.dp, vertical = 6.dp),
+                Modifier.readable().fillMaxWidth().padding(bottom = bottomInset()).padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 BarBtn(R.drawable.ic_reply, { reply(Replies.Kind.REPLY) })
                 BarBtn(R.drawable.ic_reply_all, { reply(Replies.Kind.REPLY_ALL) })

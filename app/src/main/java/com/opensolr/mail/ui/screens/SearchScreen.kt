@@ -1,5 +1,6 @@
 package com.opensolr.mail.ui.screens
 
+import com.opensolr.mail.ui.readable
 import com.opensolr.mail.ui.sides
 import kotlinx.coroutines.flow.first
 import com.opensolr.mail.ui.band
@@ -190,9 +191,14 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     vm.keySet("search_folds")
     val focus = remember { FocusRequester() }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
     val listState = com.opensolr.mail.ui.rememberListMemory("search", result != null, { vm.positions["search"] ?: (0 to 0) }, { i, o -> vm.positions["search"] = i to o })
 
+    // Only the last search asked for fills the list: an earlier, slower one that answers after it is dropped.
+    val runNo = remember { intArrayOf(0) }
     fun run() {
+        val mine = ++runNo[0]
         vm.searchFilters = filters
         scope.launch(com.opensolr.mail.ui.Guard) {
             loading = true
@@ -200,10 +206,13 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
             try {
                 if (fastmail) {
                     val (res, next) = vm.fastmailSearch.search(submitted)
+                    if (mine != runNo[0]) return@launch
                     result = res
                     cursor = next
                 } else {
-                    result = vm.search.search(submitted, filters, groupBy)
+                    val res = vm.search.search(submitted, filters, groupBy)
+                    if (mine != runNo[0]) return@launch
+                    result = res
                     cursor = null
                 }
                 // AI was asked for but the search came back words only: the plan or the allowance may have changed.
@@ -221,10 +230,11 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (mine != runNo[0]) return@launch
                 // The index did not answer: the same search goes to Fastmail instead.
                 if (!fastmail) unreachable = true else error = e.message ?: vm.text(R.string.err_generic)
             } finally {
-                loading = false
+                if (mine == runNo[0]) loading = false
             }
         }
     }
@@ -233,7 +243,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     // Autocomplete: while the box holds words not yet searched, people and mails that match them, a moment after the last key.
     var boxFocused by remember { mutableStateOf(false) }
     var suggestions by remember { mutableStateOf<MailSearch.Suggestions?>(null) }
-    LaunchedEffect(query, boxFocused, fastmail) {
+    LaunchedEffect(query, boxFocused, fastmail, submitted) {
         val typed = query.trim()
         if (fastmail || !boxFocused || typed.length < 2 || typed == submitted) { suggestions = null; return@LaunchedEffect }
         kotlinx.coroutines.delay(SUGGEST_DEBOUNCE_MS)
@@ -452,7 +462,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        if (selectedKeys.isNotEmpty()) com.opensolr.mail.ui.SelectionBar(selectedKeys.size, onClear = { selectedKeys = emptySet() })
+        if (selectedKeys.isNotEmpty()) com.opensolr.mail.ui.SelectionBar(selectedKeys.size, onClear = { selectedKeys = emptySet() }, line = false)
         else Row(Modifier.fillMaxWidth().background(p.band).padding(horizontal = 6.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_back, { vm.back() })
             Row(Modifier.weight(1f).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -464,7 +474,9 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     onImeAction = {
                         Haptics.tick(view, true)
-                        focusManager.clearFocus()
+                        keyboard?.hide()
+                        // with keys there is always a focus: let go here, it would land on the back button
+                        if (inputMode.inputMode == androidx.compose.ui.input.InputMode.Touch) focusManager.clearFocus()
                         // A new text starts a search through the effect; the same text searched again is a refresh.
                         if (submitted != query.trim()) submitted = query.trim() else run()
                     },
@@ -494,7 +506,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
         }
         // Fastmail's search is the classic one: no grouping, no filters, no AI; the Opensolr tools only with the index.
         if (!fastmail) Row(
-            Modifier.fillMaxWidth().background(p.toolFill).padding(horizontal = 10.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().background(p.toolFill).readable().padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             com.opensolr.mail.ui.Dock(fill = false) {
