@@ -28,8 +28,13 @@ class MainActivity : ComponentActivity() {
 
     private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
 
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // the system reads what is on screen for its own smart features: refused. It is nobody's business, and it takes
+        // more than half of the work of every frame of a scroll
+        androidx.compose.ui.contentcapture.ContentCaptureManager.isEnabled = false
+        if (android.os.Build.VERSION.SDK_INT >= 29) getSystemService(android.view.contentcapture.ContentCaptureManager::class.java)?.isContentCaptureEnabled = false
         // an import laid out but not yet in place (the app was closed before it could be): it goes in first
         if (com.opensolr.mail.data.Transfer.staged(this)) {
             startActivity(android.content.Intent(this, RestoreActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
