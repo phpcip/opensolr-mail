@@ -42,6 +42,10 @@
     <string name="attach_failed">无法添加附件(最大 25 MB)。</string>
     <string name="leave_title">保留这封邮件?</string>
     <string name="save_draft">保存草稿</string>
+    <string name="edit_draft">继续撰写</string>
+    <string name="draft_unreachable">暂时无法从 Fastmail 读取草稿。请在有网络时重试。</string>
+    <string name="draft_gone">这已不是草稿：已发送或删除。</string>
+    <string name="forward_unreachable">暂时无法读取此邮件的附件。请在有网络时重试。</string>
     <string name="discard">放弃</string>
     <string name="keep_editing">继续编辑</string>
     <string name="sending">正在发送…</string>

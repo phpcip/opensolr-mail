@@ -42,6 +42,10 @@
     <string name="attach_failed">Fișierul nu a putut fi atașat (maximum 25 MB).</string>
     <string name="leave_title">Păstrezi mesajul?</string>
     <string name="save_draft">Salvează ciorna</string>
+    <string name="edit_draft">Continuă să scrii</string>
+    <string name="draft_unreachable">Ciorna n-a putut fi citită acum din Fastmail. Încearcă din nou când ai conexiune.</string>
+    <string name="draft_gone">Nu mai e ciornă: a fost trimisă sau ștearsă.</string>
+    <string name="forward_unreachable">Fișierele acestui mesaj n-au putut fi citite acum. Încearcă din nou când ai conexiune.</string>
     <string name="discard">Renunță</string>
     <string name="keep_editing">Continuă</string>
     <string name="sending">Se trimite…</string>

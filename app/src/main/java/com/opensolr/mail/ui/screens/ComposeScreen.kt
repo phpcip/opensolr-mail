@@ -85,8 +85,8 @@ fun ComposeScreen(vm: AppViewModel, init: ComposeInit) {
     }
     var to by remember { mutableStateOf(init.to) }
     var cc by remember { mutableStateOf(init.cc) }
-    var bcc by remember { mutableStateOf("") }
-    var showCc by remember { mutableStateOf(init.cc.isNotBlank()) }
+    var bcc by remember { mutableStateOf(init.bcc) }
+    var showCc by remember { mutableStateOf(init.cc.isNotBlank() || init.bcc.isNotBlank()) }
     var subject by remember { mutableStateOf(init.subject) }
     // The app's own signature, when set, goes under every message from every account, in place of the account's.
     val sigHtml = remember { vm.prefs.signatureHtml }
@@ -155,7 +155,9 @@ fun ComposeScreen(vm: AppViewModel, init: ComposeInit) {
     }
     var picking by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
-    val dirty = to != init.to || cc != init.cc || bcc.isNotBlank() || subject != init.subject || body.trim() != start.first.trim() || quote.trim() != start.second.trim() || files.isNotEmpty()
+    val dirty = to != init.to || cc != init.cc || bcc != init.bcc || subject != init.subject || body.trim() != start.first.trim() || quote.trim() != start.second.trim() ||
+        // The files a draft or a forward came with are not a change of one's own.
+        (if (init.draftId != null || init.quoted) files.toList() != init.files else files.isNotEmpty())
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         scope.launch(com.opensolr.mail.ui.Guard) {
@@ -226,8 +228,8 @@ fun ComposeScreen(vm: AppViewModel, init: ComposeInit) {
                     Icon(painterResource(R.drawable.ic_attach), null, tint = p.ink, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(f.name, style = MaterialTheme.typography.bodySmall, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text(fmtSize(File(f.path).length()), style = MaterialTheme.typography.bodySmall, color = p.muted)
-                    IconBtn(R.drawable.ic_close, { files.remove(f); File(f.path).delete() })
+                    Text(fmtSize(f.size), style = MaterialTheme.typography.bodySmall, color = p.muted)
+                    IconBtn(R.drawable.ic_close, { files.remove(f); f.discard() })
                 }
             }
             BodyField(body, { body = it }, stringResource(R.string.message_hint), vm.prefs.textScale / 100f, Modifier.fillMaxWidth(), focus = bodyFocus, minHeight = if (global) 48 else 320)
@@ -264,7 +266,7 @@ fun ComposeScreen(vm: AppViewModel, init: ComposeInit) {
                         vm.back()
                     },
                     com.opensolr.mail.ui.Tool(R.drawable.ic_trash, stringResource(R.string.discard)) {
-                        files.forEach { File(it.path).delete() }
+                        files.forEach { it.discard() }
                         leaving = false
                         vm.back()
                     },

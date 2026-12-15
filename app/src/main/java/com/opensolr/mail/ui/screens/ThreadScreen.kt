@@ -162,6 +162,8 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
             val full = bodies[m.id] ?: vm.body(m)
             val d = withContext(Dispatchers.IO) { Replies.build(kind, full, vm.db.identities(acc)) }
             val att = kind == Replies.Kind.FORWARD
+            // A forward takes the message's files along; until they are known it does not open, or it would leave without them.
+            if (att && m.hasAttachment && full.bodyHtml == null) { vm.toast(R.string.forward_unreachable); return@launch }
             vm.go(
                 Screen.Compose(
                     ComposeInit(
@@ -169,6 +171,7 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
                         to = d.to.joinToString(", ") { it.formatted() }, cc = d.cc.joinToString(", ") { it.formatted() },
                         subject = d.subject, body = d.quote, quoted = true, inReplyTo = d.inReplyTo, references = d.references,
                         answeredId = if (att) null else m.id,
+                        files = if (att) vm.carry(acc, com.opensolr.mail.jmap.Drafts.carried(full.attachments)) else emptyList(),
                     )
                 )
             )
@@ -240,6 +243,9 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
                                 val full = bodies[m.id]
                                 copy(full?.bodyText?.takeIf { it.isNotBlank() } ?: full?.bodyHtml?.let { com.opensolr.mail.jmap.Html.toText(it) } ?: m.preview)
                             })
+                        }
+                        if (m.draft) Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            ImagePill(R.drawable.ic_compose, stringResource(R.string.edit_draft)) { vm.editDraft(acc, m.id) }
                         }
                         val full = bodies[m.id]
                         if (full == null) {

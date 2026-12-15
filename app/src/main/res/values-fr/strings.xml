@@ -42,6 +42,10 @@
     <string name="attach_failed">Impossible de joindre le fichier (25 Mo maximum).</string>
     <string name="leave_title">Garder ce message ?</string>
     <string name="save_draft">Enregistrer le brouillon</string>
+    <string name="edit_draft">Continuer à écrire</string>
+    <string name="draft_unreachable">Le brouillon n\'a pas pu être lu sur Fastmail. Réessayez avec une connexion.</string>
+    <string name="draft_gone">Ce n\'est plus un brouillon : il a été envoyé ou supprimé.</string>
+    <string name="forward_unreachable">Les fichiers de ce message n\'ont pas pu être lus. Réessayez avec une connexion.</string>
     <string name="discard">Supprimer</string>
     <string name="keep_editing">Continuer</string>
     <string name="sending">Envoi…</string>

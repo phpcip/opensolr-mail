@@ -65,6 +65,7 @@ data class ComposeInit(
     val identityId: String? = null,
     val to: String = "",
     val cc: String = "",
+    val bcc: String = "",
     val subject: String = "",
     val body: String = "",
     val inReplyTo: String = "",
@@ -538,6 +539,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { sync.fetchBody(account, m.id) }
         db.message(m.acc, m.id) ?: m
     }
+
+    /**
+     * A draft opened where it was left: its people, words and files back in the compose screen. Saving or sending it
+     * takes the place of the old copy. One that cannot be read now is not opened empty: that would be saved over it.
+     */
+    fun editDraft(acc: String, id: String) {
+        val account = store.get(acc) ?: return
+        viewModelScope.launch(Guard) {
+            val d = try {
+                com.opensolr.mail.jmap.Drafts.open(com.opensolr.mail.jmap.Jmap(ctx, account), id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(R.string.draft_unreachable)
+                return@launch
+            }
+            if (d == null) { toast(R.string.draft_gone); return@launch }
+            val mine = withContext(Dispatchers.IO) { db.identities(acc) }
+            val identity = mine.firstOrNull { it.email.equals(d.from?.email, true) && it.name == d.from?.name } ?: mine.firstOrNull { it.email.equals(d.from?.email, true) }
+            go(Screen.Compose(ComposeInit(
+                acc = acc, identityId = identity?.id,
+                to = d.to.joinToString(", ") { it.formatted() }, cc = d.cc.joinToString(", ") { it.formatted() }, bcc = d.bcc.joinToString(", ") { it.formatted() },
+                subject = d.subject, body = d.text, inReplyTo = d.inReplyTo, references = d.references, draftId = id, files = carry(acc, d.files),
+            )))
+        }
+    }
+
+    /** Files of a message on Fastmail, to go out with another one from there. */
+    fun carry(acc: String, files: kotlin.collections.List<com.opensolr.mail.data.Attachment>) =
+        files.map { com.opensolr.mail.jmap.MailActions.OutFile("", it.name.ifBlank { "file" }, it.type, it.blobId, acc, it.size) }
 
     fun viewModelScopeLaunch(block: suspend () -> Unit) {
         viewModelScope.launch(Guard) { block() }

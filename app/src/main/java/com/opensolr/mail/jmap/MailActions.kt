@@ -131,7 +131,11 @@ class MailActions(private val context: Context) {
         private const val MAX_PAGES = 400
     }
 
-    data class OutFile(val path: String, val name: String, val type: String)
+    /** A file to send: a copy in the app at [path], or one already on Fastmail in the account [blobAcc] as [blob], not downloaded again. */
+    data class OutFile(val path: String, val name: String, val type: String, val blob: String = "", val blobAcc: String = "", val blobSize: Long = 0) {
+        val size: Long get() = if (blob.isNotEmpty()) blobSize else File(path).length()
+        fun discard() { if (path.isNotEmpty()) File(path).delete() }
+    }
 
     fun send(o: Outgoing) {
         o.answeredId?.let { Notifier.cancel(context, o.acc, listOf(it)) }
@@ -155,7 +159,7 @@ class MailActions(private val context: Context) {
         .put("references", o.references)
         .put("answered", o.answeredId ?: "")
         .put("replaces", o.replacesDraftId ?: "")
-        .put("files", JSONArray(o.attachments.map { JSONObject().put("path", it.path).put("name", it.name).put("type", it.type) }))
+        .put("files", JSONArray(o.attachments.map { JSONObject().put("path", it.path).put("name", it.name).put("type", it.type).put("blob", it.blob).put("blob_acc", it.blobAcc) }))
 
     private fun enqueue(acc: String, kind: String, payload: JSONObject) {
         db.enqueueOp(acc, kind, payload.toString())
@@ -382,16 +386,19 @@ class MailActions(private val context: Context) {
         // a copy left as a draft is replaced by this try.
         val earlier = if (retry && mid.isNotEmpty()) madeBefore(jmap, mid) else emptyList()
         if (send && earlier.any { !it.second }) {
-            for (i in 0 until files.length()) runCatching { File(files.getJSONObject(i).getString("path")).delete() }
+            for (i in 0 until files.length()) files.getJSONObject(i).getString("path").takeIf { it.isNotEmpty() }?.let { path -> runCatching { File(path).delete() } }
             return
         }
 
         val attachments = JSONArray()
         for (i in 0 until files.length()) {
             val f = files.getJSONObject(i)
-            val file = File(f.getString("path"))
-            if (!file.exists()) continue
-            val blob = jmap.upload(file.readBytes(), f.optString("type"))
+            val held = f.optString("blob")
+            val blob = if (held.isNotEmpty()) blobHere(jmap, held, f) else {
+                val file = File(f.getString("path"))
+                if (!file.exists()) continue
+                jmap.upload(file.readBytes(), f.optString("type"))
+            }
             attachments.put(JSONObject().put("blobId", blob).put("type", f.optString("type")).put("name", f.optString("name")).put("disposition", "attachment"))
         }
 
@@ -441,7 +448,21 @@ class MailActions(private val context: Context) {
         subId?.let { id ->
             res.get(id).optJSONObject("notCreated")?.optJSONObject("sub")?.let { throw Jmap.JmapError(it.optString("type"), it.optString("description")) }
         }
-        for (i in 0 until files.length()) runCatching { File(files.getJSONObject(i).getString("path")).delete() }
+        for (i in 0 until files.length()) files.getJSONObject(i).getString("path").takeIf { it.isNotEmpty() }?.let { path -> runCatching { File(path).delete() } }
+    }
+
+    /** A file already on Fastmail: as it is when the message goes out from the same account, carried over when it goes from another one. */
+    private suspend fun blobHere(jmap: Jmap, blob: String, f: JSONObject): String {
+        val from = f.optString("blob_acc")
+        if (from == jmap.account.key) return blob
+        val account = AccountStore.get(context).get(from) ?: throw Jmap.JmapError("noAttachment", f.optString("name"))
+        val tmp = File(context.cacheDir, "attachments/carry_" + System.nanoTime()).apply { parentFile?.mkdirs() }
+        try {
+            Jmap(context, account).download(blob, f.optString("name"), f.optString("type"), tmp)
+            return jmap.upload(tmp.readBytes(), f.optString("type"))
+        } finally {
+            tmp.delete()
+        }
     }
 
     /** Messages already made under [mid], each with whether it is still a draft. */

@@ -42,6 +42,10 @@
     <string name="attach_failed">No se pudo adjuntar el archivo (25 MB como máximo).</string>
     <string name="leave_title">¿Guardar este mensaje?</string>
     <string name="save_draft">Guardar borrador</string>
+    <string name="edit_draft">Seguir escribiendo</string>
+    <string name="draft_unreachable">No se pudo leer el borrador de Fastmail ahora. Inténtalo de nuevo cuando haya conexión.</string>
+    <string name="draft_gone">Ya no es un borrador: se envió o se eliminó.</string>
+    <string name="forward_unreachable">No se pudieron leer los archivos de este mensaje ahora. Inténtalo de nuevo cuando haya conexión.</string>
     <string name="discard">Descartar</string>
     <string name="keep_editing">Seguir editando</string>
     <string name="sending">Enviando…</string>

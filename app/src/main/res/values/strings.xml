@@ -46,6 +46,10 @@
     <string name="attach_failed">The file could not be attached (25 MB at most).</string>
     <string name="leave_title">Keep this message?</string>
     <string name="save_draft">Save draft</string>
+    <string name="edit_draft">Continue writing</string>
+    <string name="draft_unreachable">The draft could not be read from Fastmail now. Try again when there is a connection.</string>
+    <string name="draft_gone">This is no longer a draft: it was sent or deleted.</string>
+    <string name="forward_unreachable">The files of this message could not be read now. Try again when there is a connection.</string>
     <string name="discard">Discard</string>
     <string name="keep_editing">Keep editing</string>
     <string name="sending">Sending…</string>

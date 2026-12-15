@@ -117,6 +117,14 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
     val listState = com.opensolr.mail.ui.rememberListMemory(vm.prefs, scrollKey, loaded && rows.isNotEmpty())
     val colors = accounts.associate { it.key to Color(it.color) }
     val multi = accounts.size > 1
+    // A tap in Drafts goes on writing; everywhere else it opens the conversation.
+    val draftsView = remember(view) {
+        when (view) {
+            is View.Unified -> view.role == com.opensolr.mail.data.Role.DRAFTS
+            is View.Box -> vm.db.mailbox(view.acc, view.mailboxId)?.role == com.opensolr.mail.data.Role.DRAFTS.jmap
+            View.Flagged -> false
+        }
+    }
     var grouping by remember { mutableStateOf(runCatching { ListGroup.valueOf(vm.prefs.listGroup) }.getOrDefault(ListGroup.DAY)) }
     val previewLines = vm.prefs.previewLines
     var groupMenu by remember { mutableStateOf(false) }
@@ -316,6 +324,7 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
                             onClick = {
                                 val rk = r.acc + ":" + r.threadId
                                 if (selected.isNotEmpty()) { Haptics.toggle(view0, rk !in selectedKeys); selectedKeys = if (rk in selectedKeys) selectedKeys - rk else selectedKeys + rk }
+                                else if (draftsView) vm.editDraft(r.acc, r.latestId)
                                 else vm.go(Screen.Thread(r.acc, r.threadId))
                             },
                         )

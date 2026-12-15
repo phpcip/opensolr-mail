@@ -42,6 +42,10 @@
     <string name="attach_failed">Die Datei konnte nicht angehängt werden (höchstens 25 MB).</string>
     <string name="leave_title">Nachricht behalten?</string>
     <string name="save_draft">Entwurf speichern</string>
+    <string name="edit_draft">Weiterschreiben</string>
+    <string name="draft_unreachable">Der Entwurf konnte gerade nicht von Fastmail gelesen werden. Versuche es mit Verbindung erneut.</string>
+    <string name="draft_gone">Das ist kein Entwurf mehr: Er wurde gesendet oder gelöscht.</string>
+    <string name="forward_unreachable">Die Dateien dieser Nachricht konnten gerade nicht gelesen werden. Versuche es mit Verbindung erneut.</string>
     <string name="discard">Verwerfen</string>
     <string name="keep_editing">Weiter bearbeiten</string>
     <string name="sending">Wird gesendet…</string>

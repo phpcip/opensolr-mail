@@ -42,6 +42,10 @@
     <string name="attach_failed">ファイルを添付できませんでした(最大 25 MB)。</string>
     <string name="leave_title">このメッセージを残しますか?</string>
     <string name="save_draft">下書き保存</string>
+    <string name="edit_draft">続きを書く</string>
+    <string name="draft_unreachable">下書きを Fastmail から読み込めませんでした。接続を確認してもう一度お試しください。</string>
+    <string name="draft_gone">これはもう下書きではありません。送信または削除されています。</string>
+    <string name="forward_unreachable">このメッセージの添付ファイルを読み込めませんでした。接続を確認してもう一度お試しください。</string>
     <string name="discard">破棄</string>
     <string name="keep_editing">編集を続ける</string>
     <string name="sending">送信中…</string>
