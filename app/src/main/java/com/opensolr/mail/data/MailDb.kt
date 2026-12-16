@@ -290,7 +290,9 @@ class MailDb private constructor(context: Context) : SQLiteOpenHelper(context.ap
 
     // ---------- mailboxes ----------
 
+    /** The folders of an account as Fastmail has them; the same folders again write nothing and are not announced. */
     fun replaceMailboxes(acc: String, boxes: List<Mailbox>) {
+        if (boxes.associateBy { it.id } == mailboxes(acc).associateBy { it.id }) return
         val db = writableDatabase
         db.beginTransaction()
         try {
