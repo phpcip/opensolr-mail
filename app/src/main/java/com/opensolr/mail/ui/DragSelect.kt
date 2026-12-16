@@ -2,13 +2,14 @@ package com.opensolr.mail.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
@@ -16,7 +17,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -40,13 +41,24 @@ fun Modifier.dragSelect(
     val endNow by rememberUpdatedState(onEnd)
     val at = remember { mutableStateOf<Offset?>(null) }
     val edgePx = with(LocalDensity.current) { EDGE.toPx() }
-    val stepPx = with(LocalDensity.current) { STEP.toPx() }
+    val fullSpeed = with(LocalDensity.current) { SPEED.toPx() }
 
     // The selectable row under the finger, or the nearest one above it (below it at the very top).
     fun keyAt(point: Offset, positions: Map<Any, Int>): Any? {
         val items = state.layoutInfo.visibleItemsInfo.filter { it.key in positions }
         if (items.isEmpty()) return null
         return (items.lastOrNull { it.offset <= point.y } ?: items.first()).key
+    }
+
+    // Pixels a second the list scrolls with the finger at [point]: nothing in the middle, faster the deeper into an edge.
+    fun edgeSpeed(point: Offset?): Float {
+        if (point == null) return 0f
+        val height = state.layoutInfo.viewportSize.height
+        return when {
+            point.y < edgePx -> -(edgePx - point.y) / edgePx * fullSpeed
+            point.y > height - edgePx -> (point.y - (height - edgePx)) / edgePx * fullSpeed
+            else -> 0f
+        }
     }
 
     this.pointerInput(state) {
@@ -88,20 +100,24 @@ fun Modifier.dragSelect(
                 rangeNow(keys.subList(from, to + 1).toList())
             }
 
+            // One scroll for as long as the finger stays at the edge, moved inside each frame by the time that frame took.
             val scrolling = scope.launch {
                 while (true) {
-                    val point = at.value ?: break
-                    val height = state.layoutInfo.viewportSize.height.toFloat()
-                    val speed = when {
-                        point.y < edgePx -> -(edgePx - point.y) / edgePx * stepPx
-                        point.y > height - edgePx -> (point.y - (height - edgePx)) / edgePx * stepPx
-                        else -> 0f
+                    snapshotFlow { edgeSpeed(at.value) }.first { it != 0f }
+                    state.scroll {
+                        var last = 0L
+                        var atEdge = true
+                        while (atEdge) withFrameNanos { now ->
+                            val point = at.value
+                            val pace = edgeSpeed(point)
+                            atEdge = pace != 0f
+                            if (point != null && atEdge && last != 0L) {
+                                scrollBy(pace * ((now - last) / 1e9f).coerceAtMost(FRAME_MAX))
+                                spread(point)
+                            }
+                            last = now
+                        }
                     }
-                    if (speed != 0f) {
-                        state.scrollBy(speed)
-                        spread(point)
-                    }
-                    delay(16)
                 }
             }
             try {
@@ -124,4 +140,9 @@ fun Modifier.dragSelect(
 
 /** A drag held this close to an edge scrolls the list, faster the closer it is. */
 private val EDGE = 72.dp
-private val STEP = 14.dp
+
+/** A second of scrolling with the finger at the very edge of the list. */
+private val SPEED = 875.dp
+
+/** A frame that came later than this many seconds moves the list no further than one that took this long. */
+private const val FRAME_MAX = 0.05f
