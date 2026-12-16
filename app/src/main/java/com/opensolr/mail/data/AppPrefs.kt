@@ -233,6 +233,10 @@ class AppPrefs(context: Context) {
     }
 
     companion object {
+        /** The index connection as last opened through the Keystore, beside the sealed text it came from. */
+        @Volatile
+        private var openedConnection: Pair<String, String>? = null
+
         /** Set when Opensolr refused the key: the screens drop the Opensolr session at once. */
         val sessionEnded = kotlinx.coroutines.flow.MutableStateFlow(0L)
 
@@ -254,9 +258,6 @@ class AppPrefs(context: Context) {
 
         @Volatile
         private var opened: Pair<String, String>? = null
-
-        @Volatile
-        private var openedConnection: Pair<String, String>? = null
 
         fun randomHex(bytes: Int): String {
             val b = ByteArray(bytes).also { random.nextBytes(it) }
