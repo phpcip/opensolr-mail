@@ -351,10 +351,12 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
             val read = res.fetched + fetchedMore
             val groupsRead = res.groups.size + extraGroups.size
             val more = if (grouped) groupsRead > 0 && groupsRead % 20 == 0 else read < res.total
-            if (!more || pagesDone) return@collect
+            val from = if (grouped) groupsRead else read
+            // Past the last page there is, the index would give that same page again.
+            if (!more || pagesDone || from > MailSearch.MAX_START) return@collect
             loadingMore = true
             try {
-                val next = vm.search.search(submitted, filters, groupNow, start = if (grouped) groupsRead else read)
+                val next = vm.search.search(submitted, filters, groupNow, start = from)
                 // A new search started meanwhile: this page belongs to the old one.
                 if (result === res) {
                     if (next.fetched == 0 && next.groups.isEmpty()) pagesDone = true

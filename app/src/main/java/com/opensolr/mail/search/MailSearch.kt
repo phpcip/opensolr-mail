@@ -220,14 +220,17 @@ class MailSearch(private val context: Context) {
         val newest = q.isEmpty()
         if (newest) p += "sort" to "received_dt desc, id asc"
         p += "fl" to "id,score,account_s,email_id_s,thread_id_s,subject_t,from_t,from_s,from_name_s,to_tm,received_dt,preview_t,seen_b,flagged_b,has_attachment_b,mailbox_role_ss,mailbox_name_ss,message_id_s"
-        p += "facet" to "true"
-        Filters.FACETS.forEach { f -> p += "facet.field" to "{!ex=$f}$f" }
-        p += "facet.field" to "{!ex=from_s key=from_names}from_label_s"
-        p += "facet.field" to "{!ex=to_ss key=to_names}to_label_ss"
-        p += "facet.limit" to "300"
-        p += "facet.mincount" to "1"
-        p += "f.year_i.facet.sort" to "index"
-        p += "f.weekday_i.facet.sort" to "index"
+        // The filters and their counts come with the first page and stand for the whole search.
+        if (start == 0) {
+            p += "facet" to "true"
+            Filters.FACETS.forEach { f -> p += "facet.field" to "{!ex=$f}$f" }
+            p += "facet.field" to "{!ex=from_s key=from_names}from_label_s"
+            p += "facet.field" to "{!ex=to_ss key=to_names}to_label_ss"
+            p += "facet.limit" to "300"
+            p += "facet.mincount" to "1"
+            p += "f.year_i.facet.sort" to "index"
+            p += "f.weekday_i.facet.sort" to "index"
+        }
         if (q.isNotEmpty()) {
             p += "hl" to "true"
             // With vectors the highlighter gets the words with mm=0, so a match found by meaning still shows its words.
@@ -246,15 +249,17 @@ class MailSearch(private val context: Context) {
             p += "hl.requireFieldMatch" to "false"
             p += "f.subject_t.hl.fragsize" to "0"
             // No "did you mean" over deliberate operators: the suggestion would drop them.
-            if (!SearchOperators.parse(q).hasOps) p += "spellcheck" to "true"
-            p += "spellcheck.q" to q
-            p += "spellcheck.onlyMorePopular" to "false"
-            p += "spellcheck.extendedResults" to "false"
-            p += "spellcheck.count" to "5"
-            p += "spellcheck.collate" to "true"
-            p += "spellcheck.collateExtendedResults" to "false"
-            p += "spellcheck.maxCollationTries" to "15"
-            p += "spellcheck.maxCollations" to "3"
+            if (start == 0) {
+                if (!SearchOperators.parse(q).hasOps) p += "spellcheck" to "true"
+                p += "spellcheck.q" to q
+                p += "spellcheck.onlyMorePopular" to "false"
+                p += "spellcheck.extendedResults" to "false"
+                p += "spellcheck.count" to "5"
+                p += "spellcheck.collate" to "true"
+                p += "spellcheck.collateExtendedResults" to "false"
+                p += "spellcheck.maxCollationTries" to "15"
+                p += "spellcheck.maxCollations" to "3"
+            }
         }
         val field = groupBy.field
         if (field != null) {
@@ -263,11 +268,11 @@ class MailSearch(private val context: Context) {
             p += "group.limit" to GROUP_LIMIT.toString()
             p += "group.ngroups" to "true"
             if (newest) p += "group.sort" to "received_dt desc"
-            p += "start" to start.coerceIn(0, 5000).toString()
+            p += "start" to start.coerceIn(0, MAX_START).toString()
             p += "rows" to GROUP_ROWS.toString()
             if (newest && (field == "month_s" || field == "day_s")) p += "sort" to "$field desc"
         } else {
-            p += "start" to start.coerceIn(0, 5000).toString()
+            p += "start" to start.coerceIn(0, MAX_START).toString()
             p += "rows" to rows.coerceIn(1, 100).toString()
         }
 
@@ -692,6 +697,8 @@ class MailSearch(private val context: Context) {
         /** Minimum match for flexible, balanced and strict. */
         private val MM_LEVELS = listOf("2<65% 4<50% 8<40%", "2<90% 5<75% 8<60% 12<50%", "2<95% 5<90% 8<80%")
         private const val TOP_K = 790
+        /** The furthest a page may start: the results end with the one that starts here. */
+        const val MAX_START = 5_000
         /** How many of the first results on screen the AI answer looks at, and the share of the best score one needs to go in. */
         const val ANSWER_ROWS = 10
         /** The most messages of one conversation the AI answer reads: its newest ones. */
