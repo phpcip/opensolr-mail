@@ -140,6 +140,20 @@ class MailSync(private val context: Context) {
             )
         }
         db.replaceMailboxes(acc, boxes)
+        // Only once the folders are stored: a push that names this state has nothing new to say about them.
+        val state = r.optString("state").ifEmpty { null }
+        if (db.state(acc, STATE_MAILBOX) != state) db.setState(acc, STATE_MAILBOX, state)
+    }
+
+    /**
+     * True when a push tells of states this phone has already stored, its own change coming back most often. Both the
+     * messages' and the folders' state must be named and be the stored ones; with either missing or different there may
+     * be something to bring, so it is not.
+     */
+    fun knows(acc: String, states: JSONObject?): Boolean {
+        val email = states?.optString("Email").orEmpty()
+        val mailbox = states?.optString("Mailbox").orEmpty()
+        return email.isNotEmpty() && mailbox.isNotEmpty() && email == db.state(acc, STATE_EMAIL) && mailbox == db.state(acc, STATE_MAILBOX)
     }
 
     private suspend fun syncIdentities(jmap: Jmap) {
@@ -332,6 +346,7 @@ class MailSync(private val context: Context) {
         private const val OLDER_PAGE = 100
         private const val OLDER_OVERLAP = 20
         const val STATE_EMAIL = "email"
+        const val STATE_MAILBOX = "mailbox"
         const val STATE_BACKFILL = "backfill"
         const val OP_UPSERT = "u"
         const val OP_META = "m"

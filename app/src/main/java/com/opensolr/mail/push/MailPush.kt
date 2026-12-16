@@ -119,7 +119,14 @@ object MailPush {
         val json = runCatching { JSONObject(text) }.getOrNull() ?: return
         when (json.optString("@type")) {
             "PushVerification" -> verify(context, accountKey, json.optString("pushSubscriptionId"), json.optString("verificationCode"))
-            "StateChange" -> com.opensolr.mail.sync.Work.syncNow(context, accountKey)
+            "StateChange" -> {
+                val states = AccountStore.get(context).get(accountKey)?.let { json.optJSONObject("changed")?.optJSONObject(it.jmapAccountId) }
+                val known = runCatching { MailSync(context).knows(accountKey, states) }.getOrDefault(false)
+                com.opensolr.mail.util.Diag.init(context)
+                com.opensolr.mail.util.Diag.log("MailPush", "push names " + (states?.keys()?.asSequence()?.sorted()?.joinToString(",") ?: "nothing here") + if (known) ", all stored already" else ", sync")
+                // A message read on another device can come in with a sync of this phone's own: its notification still goes.
+                if (known) runCatching { com.opensolr.mail.sync.Notifier.cancelGone(context) } else com.opensolr.mail.sync.Work.syncNow(context, accountKey)
+            }
         }
     }
 
