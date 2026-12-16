@@ -55,7 +55,8 @@ class MailSync(private val context: Context) {
             val chId = b.add("Email/changes", JSONObject().put("accountId", jmap.accountId).put("sinceState", since).put("maxChanges", 500))
             val crId = b.add("Email/get", JSONObject().put("accountId", jmap.accountId).put("properties", Jmap.HEADER_PROPS)
                 .put("#ids", JSONObject().put("resultOf", chId).put("name", "Email/changes").put("path", "/created")))
-            val upId = b.add("Email/get", JSONObject().put("accountId", jmap.accountId).put("properties", Jmap.HEADER_PROPS)
+            // only these two ever change in a message: the rest is asked for only when the phone does not hold it
+            val upId = b.add("Email/get", JSONObject().put("accountId", jmap.accountId).put("properties", JSONArray(listOf("id", "mailboxIds", "keywords")))
                 .put("#ids", JSONObject().put("resultOf", chId).put("name", "Email/changes").put("path", "/updated")))
             val res = jmap.send(b)
             boxesId?.let { storeMailboxes(acc, res.get(it)) }
@@ -81,13 +82,14 @@ class MailSync(private val context: Context) {
                 db.deleteMessages(acc, destroyed)
                 db.queueIndex(acc, destroyed, OP_DELETE)
             }
-            val fetched = ArrayList<Message>()
-            listOf(crId, upId).forEach { id ->
-                val list = res.get(id).getJSONArray("list")
-                for (i in 0 until list.length()) fetched += parseHeader(acc, list.getJSONObject(i))
-            }
-            db.upsertMessages(fetched)
             val createdSet = created.toHashSet()
+            val fetched = ArrayList<Message>()
+            res.get(crId).getJSONArray("list").let { list -> for (i in 0 until list.length()) fetched += parseHeader(acc, list.getJSONObject(i)) }
+            val changed = res.get(upId).getJSONArray("list").let { list -> (0 until list.length()).map { parseHeader(acc, list.getJSONObject(it)) } }.filterNot { it.id in createdSet }
+            val held = db.heldIds(acc, changed.map { it.id })
+            fetched += getHeaders(jmap, changed.map { it.id }.filterNot { it in held })
+            db.upsertMessages(fetched)
+            db.updateStates(acc, changed.filter { it.id in held }.associate { it.id to MailDb.MsgState(it.mailboxIds, it.seen, it.flagged, it.answered, it.draft) })
             db.queueIndex(acc, created, OP_UPSERT)
             db.queueIndex(acc, updated.filterNot { it in createdSet }, OP_META)
 

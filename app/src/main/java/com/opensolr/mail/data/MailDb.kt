@@ -382,18 +382,50 @@ class MailDb private constructor(context: Context) : SQLiteOpenHelper(context.ap
                 }
                 val updated = db.update("message", v, "acc = ? AND id = ?", arrayOf(m.acc, m.id))
                 if (updated == 0) db.insert("message", null, v)
-                db.delete("msg_box", "acc = ? AND msg = ?", arrayOf(m.acc, m.id))
-                m.mailboxIds.forEach { box ->
-                    db.insertWithOnConflict("msg_box", null, ContentValues().apply {
-                        put("acc", m.acc); put("msg", m.id); put("box", box)
-                    }, SQLiteDatabase.CONFLICT_IGNORE)
-                }
+                putBoxes(db, m.acc, m.id, m.mailboxIds)
             }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
         touch()
+    }
+
+    /**
+     * Folders and flags of messages already held here, nothing else of them: the only parts of a message that ever change.
+     * A change still on its way to Fastmail wins, as in [upsertMessages].
+     */
+    fun updateStates(acc: String, states: Map<String, MsgState>) {
+        if (states.isEmpty()) return
+        val db = writableDatabase
+        val local = pendingFlags(db)
+        db.beginTransaction()
+        try {
+            states.forEach { (id, st) ->
+                val k = acc + "\u0000" + id
+                val seen = local.seen[k] ?: (st.seen || st.boxes.any { (acc + "\u0000" + it) in local.readBoxes })
+                val flagged = local.flagged[k] ?: st.flagged
+                val v = ContentValues().apply {
+                    put("seen", if (seen) 1 else 0); put("flagged", if (flagged) 1 else 0)
+                    put("draft", if (st.draft) 1 else 0); put("answered", if (st.answered) 1 else 0)
+                }
+                if (db.update("message", v, "acc = ? AND id = ?", arrayOf(acc, id)) == 0) return@forEach
+                putBoxes(db, acc, id, st.boxes)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        touch()
+    }
+
+    private fun putBoxes(db: SQLiteDatabase, acc: String, id: String, boxes: Set<String>) {
+        db.delete("msg_box", "acc = ? AND msg = ?", arrayOf(acc, id))
+        boxes.forEach { box ->
+            db.insertWithOnConflict("msg_box", null, ContentValues().apply {
+                put("acc", acc); put("msg", id); put("box", box)
+            }, SQLiteDatabase.CONFLICT_IGNORE)
+        }
     }
 
     fun deleteMessages(acc: String, ids: Collection<String>) {
