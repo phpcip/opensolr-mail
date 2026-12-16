@@ -1045,17 +1045,24 @@ private fun groupLabel(g: MailSearch.GroupBy): Int = when (g) {
     MailSearch.GroupBy.ACCOUNT -> R.string.group_account
 }
 
+/** Code spans and links already in an answer. */
+private val LEFT_ALONE = Regex("`[^`]*`|\\[[^\\]]*\\]\\([^)]*\\)")
+
+/** What each name of [refs] is found by, with its place in the list: the longest first, so a file name wins over a subject inside it. */
+private fun refNames(refs: List<MailSearch.AnswerRef>): List<Pair<Int, Regex>> =
+    refs.indices.sortedByDescending { refs[it].label.length }.map { it to Regex(Regex.escape(refs[it].label), RegexOption.IGNORE_CASE) }
+
 /**
- * [text] with every mention of a name in [refs] turned into a "ref:n" link, longest names first so a file name wins
- * over a subject inside it; code spans and links already in the text are left alone.
+ * [text] with every mention of a name in [refs] (from [refNames]) turned into a "ref:n" link; code spans and links
+ * already in the text are left alone.
  */
-private fun linkRefs(text: String, refs: List<MailSearch.AnswerRef>): String {
+private fun linkRefs(text: String, refs: List<Pair<Int, Regex>>): String {
     if (refs.isEmpty()) return text
     val taken = ArrayList<IntRange>()
-    Regex("`[^`]*`|\\[[^\\]]*\\]\\([^)]*\\)").findAll(text).forEach { taken += it.range }
+    LEFT_ALONE.findAll(text).forEach { taken += it.range }
     val hits = ArrayList<Pair<IntRange, Int>>()
-    refs.indices.sortedByDescending { refs[it].label.length }.forEach { i ->
-        Regex(Regex.escape(refs[i].label), RegexOption.IGNORE_CASE).findAll(text).forEach { m ->
+    refs.forEach { (i, name) ->
+        name.findAll(text).forEach { m ->
             if (taken.none { it.first <= m.range.last && m.range.first <= it.last }) {
                 taken += m.range
                 hits += m.range to i
@@ -1321,7 +1328,8 @@ private fun AnswerCard(
             if (answer.isNullOrBlank()) Text(stringResource(R.string.thinking), style = MaterialTheme.typography.bodyMedium, color = p.muted)
             else {
                 // The attachments and subjects the answer names become links: a tap opens the file or the conversation.
-                val linked = remember(answer, refs) { linkRefs(answer, refs) }
+                val names = remember(refs) { refNames(refs) }
+                val linked = remember(answer, names) { linkRefs(answer, names) }
                 androidx.compose.foundation.text.selection.SelectionContainer { Markdown(linked, onRef = { i -> refs.getOrNull(i)?.let(onRef) }) }
             }
         }

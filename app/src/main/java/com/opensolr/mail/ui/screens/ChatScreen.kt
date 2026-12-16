@@ -41,7 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -273,7 +273,7 @@ private fun ProgressLine(text: String) {
     val p = LocalPalette.current
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(0.25f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "dot")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(9.dp).alpha(pulse).background(p.accent, Corner))
+        Box(Modifier.size(9.dp).graphicsLayer { alpha = pulse }.background(p.accent, Corner))
         Spacer(Modifier.width(10.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = p.muted)
     }

@@ -90,6 +90,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private const val MANUAL_NETWORK_WAIT_MS = 10_000L
         /** Bodies asked for in one request: a whole long conversation in one answer may not fit the memory the app has. */
         private const val BODY_BATCH = 20
+        /** An answer being written is shown this often at most: every showing lays the whole text out again. */
+        private const val SHOW_EVERY_MS = 100L
         /** A link of a chat answer to a mail: (mail:<index id>). */
         val CHAT_LINK = Regex("\\(mail:([A-Za-z0-9_:-]+(?:~\\d+)?)\\)")
         /** A mail: link in an answer, linked ([text](mail:id)) or written bare (mail:id): group 1 the text, 2 the link. */
@@ -735,14 +737,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         aiJob = viewModelScope.launch(Guard) {
             val me = coroutineContext[Job]
             try {
-                // The answer shows as it is written, word by word.
-                val raw = StringBuilder()
-                search.answer(question, top, highlights, onRefs = { if (aiJob === me) aiRefs = it }) { chunk ->
-                    if (aiJob !== me) return@answer
-                    raw.append(chunk)
-                    aiText = raw.toString()
+                // The answer shows as it is written.
+                val raw = StringBuffer()
+                showing({ if (aiJob === me) aiText = raw.toString() }) { more ->
+                    search.answer(question, top, highlights, onRefs = { if (aiJob === me) aiRefs = it }) { chunk ->
+                        if (aiJob !== me) return@answer
+                        raw.append(chunk)
+                        more()
+                    }
                 }
-                if (aiJob === me && raw.isBlank()) aiText = ctx.getString(R.string.ai_no_answer)
+                if (aiJob === me) aiText = if (raw.isBlank()) ctx.getString(R.string.ai_no_answer) else raw.toString()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: com.opensolr.mail.net.QuotaExceededException) {
@@ -758,6 +762,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (aiJob === me) aiRunning = false
             }
         }
+    }
+
+    /**
+     * Runs [write], which calls its argument whenever more of a text has come, and calls [show] for it on the main thread:
+     * at once, then at most every [SHOW_EVERY_MS]. Nothing is shown any more once [write] has ended: the caller shows the whole.
+     */
+    private suspend fun showing(show: () -> Unit, write: suspend (more: () -> Unit) -> Unit) = coroutineScope {
+        val came = kotlinx.coroutines.flow.MutableStateFlow(0)
+        val shower = launch { came.collect { if (it > 0) { show(); delay(SHOW_EVERY_MS) } } }
+        try { write { came.value++ } } finally { shower.cancel() }
     }
 
     /** Stops the answer being written and clears it: a refresh or another question never keeps the old stream going. */
@@ -806,7 +820,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val n = link.substringAfter('~', "").toIntOrNull()
         return if (n != null) chatAtts[id]?.getOrNull(n - 1)?.takeIf { it.isNotBlank() } else chatSubjects[id]?.takeIf { it.isNotBlank() }
     }
-    private var chatJob: Job? = null
+    @Volatile private var chatJob: Job? = null
     private val chat by lazy { com.opensolr.mail.chat.MailChat(ctx) }
 
     /** The chat as it was left, read once, when its screen first opens, away from the main thread. */
@@ -864,13 +878,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         saveChat()
         chatJob = viewModelScope.launch(Guard) {
             val me = coroutineContext[Job]
-            val raw = StringBuilder()
+            val raw = StringBuffer()
             fun show(t: String, error: Boolean = false) {
                 if (chatJob !== me) return
                 chatLines = chatLines.dropLast(1) + ChatLine("assistant", t, error)
             }
             try {
-                chat.ask(history + ("user" to q), chatId) { e ->
+                showing({ if (chatJob === me) { chatProgress = null; show(raw.toString()) } }) { more -> chat.ask(history + ("user" to q), chatId) { e ->
                     if (chatJob !== me) return@ask
                     when (e) {
                         is com.opensolr.mail.chat.MailChat.Event.Status ->
@@ -883,12 +897,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         is com.opensolr.mail.chat.MailChat.Event.Text -> {
                             raw.append(e.text)
-                            chatProgress = null
-                            show(raw.toString())
+                            more()
                         }
                     }
-                }
-                if (raw.isBlank()) show(ctx.getString(R.string.chat_err_generic), error = true) else if (chatJob === me) chatAnswered++
+                } }
+                if (raw.isBlank()) show(ctx.getString(R.string.chat_err_generic), error = true) else if (chatJob === me) { show(raw.toString()); chatAnswered++ }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: com.opensolr.mail.net.QuotaExceededException) {
