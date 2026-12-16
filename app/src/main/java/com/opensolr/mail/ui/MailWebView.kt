@@ -122,6 +122,8 @@ fun MailWebView(html: String, acc: String, attachments: List<Attachment>, remote
                 w.loadDataWithBaseURL(null, doc, "text/html", "utf-8", null)
             }
         },
+        // Only dropped, its memory in the web process would wait for the garbage collector.
+        onRelease = { w -> w.stopLoading(); w.destroy() },
     )
 }
 
@@ -196,6 +198,14 @@ private class FitWebView(context: Context) : WebView(context) {
         private set
     var onZoom: ((Boolean) -> Unit)? = null
 
+    /** Destroyed: what was put off until later must not touch it any more. */
+    private var gone = false
+
+    override fun destroy() {
+        gone = true
+        super.destroy()
+    }
+
     /** Called for each new message: once it is laid out, zoom out so its full width shows. */
     fun fitWidthSoon() {
         fitted = false
@@ -204,7 +214,7 @@ private class FitWebView(context: Context) : WebView(context) {
         postDelayed({ fitWidth() }, 60)
         postDelayed({ fitWidth() }, 400)
         @Suppress("DEPRECATION")
-        postDelayed({ if (baseScale == 0f) baseScale = scale }, 800)
+        postDelayed({ if (!gone && baseScale == 0f) baseScale = scale }, 800)
     }
 
     /** True while the pinch of a double tap is being played, so it is not taken for taps of its own. */
@@ -213,6 +223,7 @@ private class FitWebView(context: Context) : WebView(context) {
 
     /** Zoomed in: back to the size the message opened at. Otherwise twice as close, around the point tapped. */
     fun doubleTapZoom(x: Float, y: Float) {
+        if (gone) return
         @Suppress("DEPRECATION")
         val now = scale
         val target = if (zoomed && baseScale > 0f) baseScale / now else 2f
@@ -257,7 +268,7 @@ private class FitWebView(context: Context) : WebView(context) {
     }
 
     private fun fitWidth() {
-        if (fitted || width <= 0) return
+        if (gone || fitted || width <= 0) return
         val content = computeHorizontalScrollRange()
         if (content > width * 1.02f) {
             fitted = true

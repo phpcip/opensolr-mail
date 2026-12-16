@@ -88,6 +88,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private val AUTO_SYNC_RETRY_MS = listOf(0L, 3_000L, 10_000L, 30_000L)
         private const val AUTO_NETWORK_WAIT_MS = 30_000L
         private const val MANUAL_NETWORK_WAIT_MS = 10_000L
+        /** Bodies asked for in one request: a whole long conversation in one answer may not fit the memory the app has. */
+        private const val BODY_BATCH = 20
         /** A link of a chat answer to a mail: (mail:<index id>). */
         val CHAT_LINK = Regex("\\(mail:([A-Za-z0-9_:-]+(?:~\\d+)?)\\)")
         /** A mail: link in an answer, linked ([text](mail:id)) or written bare (mail:id): group 1 the text, 2 the link. */
@@ -569,7 +571,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Messages with their bodies; [why] says what kept the ones still without a body from coming. */
     class Bodies(val messages: kotlin.collections.List<Message>, val why: Missing?)
 
-    /** The messages of [list] with their bodies; those this phone has none of yet are fetched, in one request per account. */
+    /** The messages of [list] with their bodies; those this phone has none of yet are fetched, [BODY_BATCH] to a request. */
     suspend fun bodies(list: kotlin.collections.List<Message>): Bodies = withContext(Dispatchers.IO) {
         var why: Missing? = null
         val out = list.groupBy { it.acc }.flatMap { (acc, ms) ->
@@ -577,7 +579,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val a = store.get(acc)
             if (absent.isEmpty() || a == null) return@flatMap here + absent
             try {
-                sync.fetchBodies(a, absent.map { it.id })
+                absent.map { it.id }.chunked(BODY_BATCH).forEach { sync.fetchBodies(a, it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

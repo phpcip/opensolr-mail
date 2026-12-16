@@ -262,7 +262,8 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
             if (loadedOnce && messages.isEmpty()) {
                 Text(stringResource(R.string.thread_gone), style = MaterialTheme.typography.bodyMedium, color = p.muted, modifier = Modifier.padding(24.dp))
             }
-            messages.forEach { m ->
+            // Keyed, so a message arriving on top moves the others down as they are, their web views included.
+            messages.forEach { m -> androidx.compose.runtime.key(m.id) {
                 val open = expanded[m.id] == true
                 val sender = m.from.firstOrNull()?.label.orEmpty()
                 Box(Modifier.scrollMark(threadMarks, m.id, sender + "\n" + fmtDate(m.received)).padding(top = 8.dp)) {
@@ -387,7 +388,7 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
                     }
                 }
                 Hairline()
-            }
+            } }
             Spacer(Modifier.height(16.dp))
         }
             }
