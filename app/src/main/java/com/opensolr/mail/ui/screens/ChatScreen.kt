@@ -93,6 +93,7 @@ fun ChatScreen(vm: AppViewModel) {
     val view = LocalView.current
     var text by rememberSaveable { mutableStateOf("") }
     var help by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.openChat() }
     val lines = vm.chatLines
     val listState = rememberLazyListState()
 
@@ -110,7 +111,7 @@ fun ChatScreen(vm: AppViewModel) {
     }
 
     fun send() {
-        if (vm.chatBusy || text.isBlank()) return
+        if (vm.chatBusy || !vm.chatLoaded || text.isBlank()) return
         Haptics.tick(view, true)
         vm.chatSend(text)
         text = ""
@@ -134,7 +135,7 @@ fun ChatScreen(vm: AppViewModel) {
             contentPadding = sides(top = 12.dp, bottom = 12.dp, least = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (lines.isEmpty()) item {
+            if (vm.chatLoaded && lines.isEmpty()) item {
                 Text(
                     stringResource(R.string.chat_intro), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
                     color = p.muted, modifier = Modifier.padding(vertical = 24.dp, horizontal = 8.dp),

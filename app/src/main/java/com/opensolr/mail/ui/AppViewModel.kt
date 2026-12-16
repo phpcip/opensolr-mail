@@ -778,8 +778,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The chat needs the Opensolr account and AI in the plan with allowance left. */
     val chatAvailable: Boolean get() = prefs.signedIn && (prefs.limits?.aiUsable ?: prefs.vectorAllowed)
 
-    /** The conversation, kept on this phone until New chat. */
-    var chatLines by mutableStateOf(loadChat().first)
+    /** The conversation, kept on this phone until New chat; read by [openChat]. */
+    var chatLines by mutableStateOf<kotlin.collections.List<ChatLine>>(emptyList())
+        private set
+    /** False until the chat kept on this phone has been read: nothing is asked or cleared before that. */
+    var chatLoaded by mutableStateOf(false)
         private set
     var chatBusy by mutableStateOf(false)
         private set
@@ -787,13 +790,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var chatProgress by mutableStateOf<String?>(null)
         private set
     /** The conversation each mail the answers link to belongs to: index id to thread id. */
-    private var chatMails: MutableMap<String, String> = loadChat().second
+    private var chatMails: MutableMap<String, String> = HashMap()
     /** The attachments of each mail the answers link to, in the order their links number them. */
-    private var chatAtts: MutableMap<String, kotlin.collections.List<String>> = loadAtts()
+    private var chatAtts: MutableMap<String, kotlin.collections.List<String>> = HashMap()
     /** The subject of each mail the answers link to: the text of its links. */
-    private var chatSubjects: MutableMap<String, String> = loadSubjects()
+    private var chatSubjects: MutableMap<String, String> = HashMap()
     /** This chat's id, sent with every question so the server keeps what it found for the next ones; new on New chat. */
-    private var chatId: String = runCatching { org.json.JSONObject(prefs.chatJson).optString("id") }.getOrDefault("").ifBlank { newChatId() }
+    private var chatId: String = newChatId()
 
     private fun newChatId(): String = java.util.UUID.randomUUID().toString().replace("-", "")
 
@@ -806,23 +809,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var chatJob: Job? = null
     private val chat by lazy { com.opensolr.mail.chat.MailChat(ctx) }
 
-    private fun loadChat(): Pair<kotlin.collections.List<ChatLine>, MutableMap<String, String>> = runCatching {
-        val o = org.json.JSONObject(prefs.chatJson)
-        val a = o.optJSONArray("lines") ?: org.json.JSONArray()
-        val lines = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { ChatLine(it.optString("r"), it.optString("t"), it.optBoolean("e")) } }
-        val m = o.optJSONObject("mails") ?: org.json.JSONObject()
-        lines to m.keys().asSequence().associateWith { m.optString(it) }.toMutableMap()
-    }.getOrDefault(emptyList<ChatLine>() to HashMap())
-
-    private fun loadSubjects(): MutableMap<String, String> = runCatching {
-        val m = org.json.JSONObject(prefs.chatJson).optJSONObject("subjects") ?: org.json.JSONObject()
-        m.keys().asSequence().associateWith { m.optString(it) }.toMutableMap()
-    }.getOrDefault(HashMap())
-
-    private fun loadAtts(): MutableMap<String, kotlin.collections.List<String>> = runCatching {
-        val m = org.json.JSONObject(prefs.chatJson).optJSONObject("atts") ?: org.json.JSONObject()
-        m.keys().asSequence().associateWith { k -> m.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty() }.toMutableMap()
-    }.getOrDefault(HashMap())
+    /** The chat as it was left, read once, when its screen first opens, away from the main thread. */
+    suspend fun openChat() {
+        if (chatLoaded) return
+        val (o, lines) = withContext(Dispatchers.IO) {
+            prefs.moveChat()
+            val o = runCatching { org.json.JSONObject(prefs.chatJson) }.getOrDefault(org.json.JSONObject())
+            val a = o.optJSONArray("lines") ?: org.json.JSONArray()
+            o to (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { ChatLine(it.optString("r"), it.optString("t"), it.optBoolean("e")) } }
+        }
+        if (chatLoaded) return
+        fun part(name: String) = o.optJSONObject(name) ?: org.json.JSONObject()
+        part("mails").let { m -> m.keys().forEach { chatMails[it] = m.optString(it) } }
+        part("subjects").let { m -> m.keys().forEach { chatSubjects[it] = m.optString(it) } }
+        part("atts").let { m -> m.keys().forEach { k -> chatAtts[k] = m.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty() } }
+        o.optString("id").takeIf { it.isNotBlank() }?.let { chatId = it }
+        chatLines = lines
+        chatLoaded = true
+    }
 
     private fun saveChat() {
         val a = org.json.JSONArray()
@@ -841,7 +845,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Sends [text] (a question, or a / command) and streams the answer into the last line. */
     fun chatSend(text: String) {
         val q = text.trim()
-        if (q.isEmpty() || chatBusy) return
+        if (q.isEmpty() || chatBusy || !chatLoaded) return
         if (q.length > com.opensolr.mail.chat.MailChat.MAX_CHARS) { toast(R.string.chat_too_long, java.text.NumberFormat.getIntegerInstance().format(com.opensolr.mail.chat.MailChat.MAX_CHARS)); return }
         // A chat holds MAX_QUESTIONS questions: the next one starts a new chat on its own, with no earlier context
         if (chatLines.count { it.role == "user" } >= com.opensolr.mail.chat.MailChat.MAX_QUESTIONS) {
@@ -943,6 +947,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** New chat: the answer being written stops, the conversation is cleared. */
     fun chatNew() {
+        if (!chatLoaded) return
         chatJob?.cancel()
         chatJob = null
         chatBusy = false
@@ -1284,6 +1289,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         MailIndexer(app).restore()
+        viewModelScope.launch(Dispatchers.IO + Guard) { prefs.moveChat() }
         viewModelScope.launch { SignIns.needed.collect { needsLogin = it } }
         viewModelScope.launch {
             AppPrefs.sessionEnded.collect { if (it > 0 && !prefs.signedIn) { signedIn = false; limits = null } }

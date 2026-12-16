@@ -9,6 +9,10 @@ class AppPrefs(context: Context) {
 
     private val app = context.applicationContext
     private val sp = context.applicationContext.getSharedPreferences("opensolr_mail", Context.MODE_PRIVATE)
+    /** Where the lists were left, in a small file of its own: it is written at the end of every scroll. */
+    private val places = context.applicationContext.getSharedPreferences("places", Context.MODE_PRIVATE)
+    /** The chat alone: it can be long, and every write of a settings file writes all of it. */
+    private val chatFile get() = app.getSharedPreferences("mail_chat", Context.MODE_PRIVATE)
 
     val signedIn: Boolean get() = email.isNotEmpty() && apiKey.isNotEmpty()
 
@@ -144,8 +148,15 @@ class AppPrefs(context: Context) {
 
     /** The mail chat as JSON (its messages and the conversations its links open), kept until New chat. */
     var chatJson: String
-        get() = sp.getString("mail_chat", "") ?: ""
-        set(v) = sp.edit().putString("mail_chat", v).apply()
+        get() = chatFile.getString("chat", null) ?: sp.getString("mail_chat", "") ?: ""
+        set(v) = chatFile.edit().putString("chat", v).apply()
+
+    /** A chat still in the settings file moves to its own, once; it leaves the old place only after it is written in the new one. */
+    @SuppressLint("ApplySharedPref")
+    fun moveChat() = synchronized(chatMove) {
+        val old = sp.getString("mail_chat", null) ?: return@synchronized
+        if (chatFile.contains("chat") || chatFile.edit().putString("chat", old).commit()) sp.edit().remove("mail_chat").apply()
+    }
 
     /** Search on Fastmail's servers instead of the Opensolr Index; without an Opensolr account it is the only one. */
     var fastmailSearch: Boolean
@@ -212,10 +223,15 @@ class AppPrefs(context: Context) {
         set(v) = sp.edit().putString("list_group", v).apply()
 
     /** Where a list was left: first visible row and its offset, per list. */
-    fun scrollOf(key: String): Pair<Int, Int> = sp.getInt("scroll_i_$key", 0) to sp.getInt("scroll_o_$key", 0)
+    fun scrollOf(key: String): Pair<Int, Int> {
+        // A place saved before this file was there is in the settings until that list is scrolled again.
+        val from = if (places.contains("scroll_i_$key")) places else sp
+        return from.getInt("scroll_i_$key", 0) to from.getInt("scroll_o_$key", 0)
+    }
 
     fun saveScroll(key: String, index: Int, offset: Int) {
-        sp.edit().putInt("scroll_i_$key", index).putInt("scroll_o_$key", offset).apply()
+        places.edit().putInt("scroll_i_$key", index).putInt("scroll_o_$key", offset).apply()
+        if (sp.contains("scroll_i_$key")) sp.edit().remove("scroll_i_$key").remove("scroll_o_$key").apply()
     }
 
     @SuppressLint("ApplySharedPref")
@@ -259,6 +275,7 @@ class AppPrefs(context: Context) {
         private const val K_IMAGES = "remote_images"
 
         private val random = SecureRandom()
+        private val chatMove = Any()
 
         @Volatile
         private var opened: Pair<String, String>? = null
