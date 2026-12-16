@@ -203,7 +203,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Settings zones open; every zone starts folded. */
     val zonesOpen: Set<String> get() = keySet("settings_zones")
 
-    fun toggleZone(key: String) = toggleKey("settings_zones", key)
+    fun toggleZone(key: String) {
+        toggleKey("settings_zones", key)
+        if (key == "index") recountIndex()
+    }
+
+    /** The numbers of the index zone read again as it comes on screen: the indexer no longer asks Fastmail for its totals on every pass. */
+    private fun recountIndex() {
+        if (prefs.signedIn && "index" in zonesOpen) viewModelScope.launch(Dispatchers.IO + Guard) { MailIndexer(ctx).recount() }
+    }
 
     /** Settings was asked for at its mail accounts (the sign-in notification): the screen scrolls there once. */
     var accountsAsked by mutableStateOf(false)
@@ -282,7 +290,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The search filters, kept while the app is open. */
     var searchFilters = com.opensolr.mail.search.MailSearch.Filters()
 
-    fun go(s: Screen) { stack.add(s) }
+    fun go(s: Screen) {
+        stack.add(s)
+        if (s == Screen.Settings) recountIndex()
+    }
 
     fun back(): Boolean {
         if (stack.size <= 1) return false

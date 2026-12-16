@@ -61,6 +61,12 @@ class MailIndexer(private val context: Context) {
     /** Deletions or folder and flag changes sent in this run: work done even when nothing was written whole. */
     @Volatile private var touched = false
 
+    /** Something written by this run still has a part to come (attachments to read, a vector, a copy to drop). */
+    @Volatile private var leftWork = false
+
+    /** The index was written to since it was last counted in this run. */
+    @Volatile private var changedSinceCount = false
+
     /** The text read out of each attachment blob in this run: a blob is downloaded and read once. */
     private val blobText = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -68,8 +74,13 @@ class MailIndexer(private val context: Context) {
         com.opensolr.mail.util.Diag.init(context)
         if (prefs.indexStopped || !prefs.signedIn) { com.opensolr.mail.util.Diag.log("MailIndexer", "run skipped: stopped=" + prefs.indexStopped + " signedIn=" + prefs.signedIn); return@withLock Outcome.DONE }
         runUntil = deadline
+        restore()
         // at work again: not resting until this pass finds nothing left
-        context.getSharedPreferences("index_status", Context.MODE_PRIVATE).edit().putLong(RESTING_AT, 0L).apply()
+        val leftNothing = context.getSharedPreferences("index_status", Context.MODE_PRIVATE).getString(NOTHING_LEFT, null)
+        context.getSharedPreferences("index_status", Context.MODE_PRIVATE).edit().putLong(RESTING_AT, 0L).remove(NOTHING_LEFT).apply()
+        val startedAt = System.currentTimeMillis()
+        val wroteBefore = wroteAt
+        var about: String? = null
         _status.update { it.copy(ranSkipped = 0, ranWritten = 0, movedAt = System.currentTimeMillis()) }
         com.opensolr.mail.util.Diag.log("MailIndexer", "run start, " + ((deadline - System.currentTimeMillis()) / 1000) + "s allowed, pending=" + db.indexPending())
         touched = false
@@ -86,7 +97,14 @@ class MailIndexer(private val context: Context) {
             }
             val solr = SolrClient(connection)
             solrForCount = solr
-            refreshCounts(solr)
+            about = connection.indexName + " " + store.all().map { indexKey(it) }.sorted()
+            countedAt = startedAt
+            // The last pass ended with nothing left to do in this index for these accounts: not counted again, except for the look every few hours.
+            val status = context.getSharedPreferences("index_status", Context.MODE_PRIVATE)
+            if (leftNothing == about && startedAt - status.getLong(COUNTED_AT, 0L) in 0 until LOOK_AGAIN_MS &&
+                status.getInt("doc_version", 1) >= DOC_VERSION && !status.getBoolean("reindex_all", false)) {
+                bodyTodo = 0L; vectorTodo = 0L; attTodo = 0L; twinIds = emptyList()
+            } else refreshCounts(solr)
             _status.value = _status.value.copy(running = true)
             val name = connection.indexName
             // the plan's limits change rarely: asked at most once an hour
@@ -167,10 +185,15 @@ class MailIndexer(private val context: Context) {
             _status.value = _status.value.copy(error = (e.message ?: e.javaClass.simpleName).take(300))
             Outcome.RETRY
         }
-        // counted again only when this run wrote something; otherwise the count from its start stands
-        if (_status.value.ranWritten > 0) refreshCounts(solrForCount)
         // the history walk and the queue are read from this phone at no cost: always as they are at the end of the run
         val walked = store.all().isNotEmpty() && store.all().all { db.state(it.key, MailSync.STATE_BACKFILL) == "done" }
+        // counted again only when this run wrote something after its last count; otherwise that count stands
+        if (_status.value.ranWritten > 0 && (changedSinceCount || !walked)) refreshCounts(solrForCount)
+        // What was just written shows in a count only after its commit: this pass knows what its own writing leaves to do,
+        // but not what the pass before it left when the two are this close together.
+        val crowded = startedAt - wroteBefore < HISTORY_COMMIT_MS
+        if (outcome == Outcome.DONE && about != null && !leftWork && !crowded && bodyTodo == 0L && vectorTodo == 0L && attTodo == 0L && twinIds?.isEmpty() == true)
+            context.getSharedPreferences("index_status", Context.MODE_PRIVATE).edit().putString(NOTHING_LEFT, about).apply()
         _status.value = _status.value.copy(running = false, phase = Phase.IDLE, at = System.currentTimeMillis(), historyDone = walked, pending = db.indexPending())
         persist()
         outcome
@@ -189,7 +212,7 @@ class MailIndexer(private val context: Context) {
         store.all().forEach { db.setState(it.key, MailSync.STATE_BACKFILL, "start") }
         // From now on only what is written again counts as done, so the progress of a reindex starts from zero.
         context.getSharedPreferences("index_status", Context.MODE_PRIVATE).edit().putInt("doc_version", DOC_VERSION).putBoolean("reindex_all", false)
-            .putLong("rewrite_since", System.currentTimeMillis()).commit()
+            .putLong("rewrite_since", System.currentTimeMillis()).remove(NOTHING_LEFT).commit()
         prefs.indexStopped = !restart
         refreshCounts(solr)
         _status.value = _status.value.copy(running = false, phase = Phase.IDLE, error = null, at = System.currentTimeMillis())
@@ -226,10 +249,18 @@ class MailIndexer(private val context: Context) {
     suspend fun refreshStatus(): Boolean {
         if (!prefs.signedIn) return false
         val connection = runCatching { MailIndex(context).ensure() }.getOrNull() ?: return false
-        refreshCounts(SolrClient(connection))
+        refreshCounts(SolrClient(connection), totals = true)
         _status.value = _status.value.copy(at = System.currentTimeMillis())
         persist()
         return true
+    }
+
+    /** The counts as Settings shows them, read again when its index zone opens; with no index yet nothing is looked for or made. */
+    suspend fun recount() {
+        if (!prefs.signedIn) return
+        val connection = com.opensolr.mail.net.IndexConnection.fromJson(prefs.connectionJson) ?: return
+        refreshCounts(SolrClient(connection), totals = true)
+        persist()
     }
 
     /** What the last count found still to do, so a pass with nothing to do sends no call of its own. */
@@ -241,9 +272,10 @@ class MailIndexer(private val context: Context) {
 
     /**
      * The index counted in one call: what is in it, and what each pass still has to do (whole bodies, vectors,
-     * attachments, copies of the same message). [totals] asks Fastmail for its own counts too.
+     * attachments, copies of the same message). [totals] asks Fastmail for its own counts too; unless told, only while
+     * the history is being walked, the one time the progress is measured against them.
      */
-    private suspend fun refreshCounts(solr: SolrClient?, totals: Boolean = true) {
+    private suspend fun refreshCounts(solr: SolrClient?, totals: Boolean? = null) {
         val s = _status.value
         var indexed = s.indexed
         var meaning = s.withMeaning
@@ -270,14 +302,18 @@ class MailIndexer(private val context: Context) {
             attachments = fq?.optLong("a") ?: attachments
             withAtt = fq?.optLong("h") ?: withAtt
             current = fq?.optLong("c") ?: current
+            changedSinceCount = false
+            context.getSharedPreferences("index_status", Context.MODE_PRIVATE).edit().putLong(COUNTED_AT, System.currentTimeMillis())
+                .apply { if (bodyTodo != 0L || vectorTodo != 0L || attTodo != 0L || twinIds?.isEmpty() != true) remove(NOTHING_LEFT) }.apply()
         }
-        val totals = if (totals) mailboxTotals() else null
         val done = store.all().isNotEmpty() && store.all().all { db.state(it.key, MailSync.STATE_BACKFILL) == "done" }
-        _status.value = _status.value.copy(
+        val totals = if (totals ?: (!done || s.mailTotal < 0)) mailboxTotals() else null
+        val pending = db.indexPending()
+        _status.update { it.copy(
             indexed = indexed, withMeaning = meaning, attachmentsLeft = attachments, indexedWithAtt = withAtt, upToDate = current,
-            mailTotal = totals?.first ?: _status.value.mailTotal, mailWithAtt = totals?.second ?: _status.value.mailWithAtt,
-            pending = db.indexPending(), historyDone = done,
-        )
+            mailTotal = totals?.first ?: it.mailTotal, mailWithAtt = totals?.second ?: it.mailWithAtt,
+            pending = pending, historyDone = done,
+        ) }
     }
 
     /**
@@ -495,7 +531,7 @@ class MailIndexer(private val context: Context) {
                     try {
                         val w = embedBatch(name, p)
                         // From here the other account's lanes skip these messages.
-                        p.entries.forEach { (m, _) -> if (m.messageId.isNotBlank()) held += m.messageId }
+                        p.entries.forEach { (m, _) -> if (m.messageId.isNotBlank() && !held.add(m.messageId)) leftWork = true }
                         writes.send(w)
                         _status.update { it.copy(ranWritten = it.ranWritten + p.entries.size, movedAt = System.currentTimeMillis()) }
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -790,6 +826,7 @@ class MailIndexer(private val context: Context) {
             if (i in skip) o.put("vec_skip_b", true)
             p.attText[m.id]?.let { o.put("attachment_text_t", it.take(MAX_ATTACHMENT_TEXT)) }
             if (m.id in p.attDone) o.put("att_todo_b", false)
+            if (o.optBoolean("att_todo_b") || (vectors[i] == null && i !in skip)) leftWork = true
             docs.put(o)
         }
         return Written(p.source, p.account, p.ids, docs, p.gone, p.boxes, p.commitWithinMs)
@@ -873,8 +910,10 @@ class MailIndexer(private val context: Context) {
 
     /** Stage three: the one write of a batch, and the messages that are no longer at Fastmail. */
     private suspend fun writeBatch(solr: SolrClient, w: Written) = indexWriteLock.withLock {
+        changedSinceCount = true
         if (w.gone.isNotEmpty()) solr.deleteIds(w.gone.map { docId(w.account, it) })
         if (w.docs.length() > 0) {
+            wroteAt = System.currentTimeMillis()
             // A move or a flag made on this phone since the batch was read from Fastmail wins over what was read.
             val ids = (0 until w.docs.length()).map { w.docs.getJSONObject(it).optString("email_id_s") }
             val states = db.states(w.account.key, ids)
@@ -913,6 +952,7 @@ class MailIndexer(private val context: Context) {
             val byMid = (0 until arr.length()).map { arr.getJSONObject(it) }.groupBy { it.optString("message_id_s") }
             val gone = byMid.values.filter { it.size > 1 }.flatMap { copies -> copies.sortedBy { it.optString("indexed_at_dt") }.drop(1).map { it.optString("id") } }
             if (gone.isEmpty()) return
+            changedSinceCount = true
             solr.deleteIds(gone)
             if (mids.size < 500) return
         }
@@ -1194,6 +1234,10 @@ class MailIndexer(private val context: Context) {
 
     companion object {
         private const val RESTING_AT = "resting_at"
+        /** The index and accounts for which the last pass ended with nothing left to do; gone while a pass is at work. */
+        private const val NOTHING_LEFT = "nothing_left"
+        /** When the whole index was last counted. */
+        private const val COUNTED_AT = "counted_at"
         /** Runs in a row that asked for more and did nothing; at [MAX_IDLE_RUNS] the chain stops. */
         private const val IDLE_RUNS = "idle_runs"
         private const val MAX_IDLE_RUNS = 2
@@ -1263,6 +1307,8 @@ class MailIndexer(private val context: Context) {
 
         private val runLock = Mutex()
         @Volatile private var countedAt = 0L
+        /** When a pass last wrote whole documents: the index shows them only after their commit. */
+        @Volatile private var wroteAt = 0L
         private const val EMBED_RETRY_MS = 10 * 60_000L
         @Volatile private var embedDownUntil = 0L
         @Volatile private var runUntil = 0L

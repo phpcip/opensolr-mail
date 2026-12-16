@@ -27,7 +27,6 @@ class MailActions(private val context: Context) {
         Notifier.cancel(context, acc, ids)
         db.setFlags(acc, ids, seen = seen)
         enqueue(acc, "seen", JSONObject().put("ids", JSONArray(ids)).put("value", seen))
-        Work.indexQueued(context)
     }
 
     fun setFlagged(acc: String, shown: List<String>, flagged: Boolean) {
@@ -35,14 +34,12 @@ class MailActions(private val context: Context) {
         Notifier.cancel(context, acc, ids)
         db.setFlags(acc, ids, flagged = flagged)
         enqueue(acc, "flag", JSONObject().put("ids", JSONArray(ids)).put("value", flagged))
-        Work.indexQueued(context)
     }
 
     fun move(acc: String, ids: List<String>, to: String) {
         Notifier.cancel(context, acc, ids)
         db.moveLocal(acc, ids, to)
         enqueue(acc, "move", JSONObject().put("ids", JSONArray(ids)).put("to", to))
-        Work.indexQueued(context)
     }
 
     /** To the trash; out of the trash (or junk) it is gone for good. */
@@ -66,7 +63,6 @@ class MailActions(private val context: Context) {
         if (notJunk) db.unblock(acc, db.messages(acc, ids).flatMap { m -> m.from.map { it.email } })
         db.moveLocal(acc, ids, inbox.id)
         enqueue(acc, "restore", JSONObject().put("ids", JSONArray(ids)).put("to", inbox.id).put("notjunk", notJunk))
-        Work.indexQueued(context)
     }
 
     /** Every message of a mailbox marked read, on Fastmail too, however many there are. */
@@ -74,7 +70,6 @@ class MailActions(private val context: Context) {
         db.readAllLocal(acc, box)
         runCatching { Notifier.cancelGone(context) }
         enqueue(acc, "read_box", JSONObject().put("box", box))
-        Work.indexQueued(context)
     }
 
     /** A mailbox (Trash, Junk) emptied for good: its messages are destroyed, not moved anywhere. */
@@ -98,7 +93,6 @@ class MailActions(private val context: Context) {
         Notifier.cancel(context, acc, ids)
         db.moveLocal(acc, ids, junk.id)
         enqueue(acc, "junk", JSONObject().put("ids", JSONArray(ids)).put("to", junk.id))
-        Work.indexQueued(context)
     }
 
     fun archive(acc: String, ids: List<String>) {
@@ -161,6 +155,7 @@ class MailActions(private val context: Context) {
         .put("replaces", o.replacesDraftId ?: "")
         .put("files", JSONArray(o.attachments.map { JSONObject().put("path", it.path).put("name", it.name).put("type", it.type).put("blob", it.blob).put("blob_acc", it.blobAcc) }))
 
+    /** The queue's run writes the change to the index too, right after Fastmail has it: no pass of the indexer is started for it. */
     private fun enqueue(acc: String, kind: String, payload: JSONObject) {
         db.enqueueOp(acc, kind, payload.toString())
         Work.runOps(context)
@@ -239,8 +234,8 @@ class MailActions(private val context: Context) {
             }
             emptied.forEach { (acc, box) -> store.get(acc)?.let { a -> runCatching { indexer.emptyBoxNow(a, box) } } }
         }
-        // what the live writes above could not do is still queued, and goes in now
-        if (touched.isNotEmpty() && com.opensolr.mail.data.AppPrefs(context).signedIn) Work.indexQueued(context)
+        // What the live writes above could not do is still queued, and goes in now; so does what Fastmail could not be told yet.
+        if ((touched.isNotEmpty() || !ok) && com.opensolr.mail.data.AppPrefs(context).signedIn) Work.indexQueued(context)
         return ok
     }
 
