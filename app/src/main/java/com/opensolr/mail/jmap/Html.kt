@@ -264,6 +264,21 @@ object Html {
     /** Whether [folded] holds a fold. */
     fun hasFold(folded: String): Boolean = folded.contains("<details class=\"osq\">")
 
+    /** A body ready to be shown: the message itself, the quoted history apart from it, and whether it wants pictures from the web. */
+    class Shown(val html: String, val hasQuote: Boolean, val quoteHtml: String, val hasRemote: Boolean)
+
+    /** Parses the body, more than once for a long quote: never on the main thread. */
+    fun shown(text: String?, html: String?): Shown {
+        val raw = html.orEmpty()
+        val folded = if (raw.isBlank()) fromTextFolded(text.orEmpty(), "", "") else foldQuotes(raw, "", "")
+        val quote = hasFold(folded)
+        val own = if (quote) dropFolded(folded) else folded
+        return Shown(own, quote, if (quote) foldedPart(folded) else "", REMOTE_IMAGE.containsMatchIn(own))
+    }
+
+    // Any picture fetched from the web: <img src>, srcset, background="...", CSS url(...), with or without http:
+    private val REMOTE_IMAGE = Regex("""(?i)(\b(src|srcset|background|poster)\s*=\s*["']?\s*(https?:)?//)|(url\(\s*["']?\s*(https?:)?//)""")
+
     /** The message's own words as plain text: the quote found by [foldQuotes] is dropped; a forward stays whole. */
     fun withoutQuotes(html: String): String = runCatching {
         val body = org.jsoup.Jsoup.parseBodyFragment(foldQuotes(html, "", "")).apply { outputSettings().prettyPrint(false) }.body()
