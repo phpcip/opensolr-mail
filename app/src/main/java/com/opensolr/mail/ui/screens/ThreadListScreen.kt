@@ -215,6 +215,8 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
         loaded = true
     }
     // A conversation just flagged is pinned above everything: bring the top into view so it is seen going there.
+    // Only one flagged from here: an older page that holds a flagged conversation, or a flag set on another device, leaves the reader where they are.
+    val flaggedHere = remember(view) { HashSet<String>() }
     var pinnedSeen by remember(view) { mutableStateOf<Set<String>?>(null) }
     // Counted only once the list is read: the first load (coming back from a message too) is not a new flag.
     LaunchedEffect(pinned, loaded) {
@@ -222,7 +224,8 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
         val now = pinned.map { it.acc + ":" + it.threadId }.toSet()
         val before = pinnedSeen
         pinnedSeen = now
-        if (before != null && (now - before).isNotEmpty()) runCatching { listState.animateScrollToItem(0) }
+        if (before != null && (now - before).any { it in flaggedHere }) runCatching { listState.animateScrollToItem(0) }
+        flaggedHere -= now
     }
     // The next page comes while the reader is still well above the end (40 rows ahead), and again every time the
     // bottom is reached, by scrolling or by the fast scroller held at the bottom, until the mailbox is read to its end.
@@ -334,7 +337,12 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
                     SwipeRow(
                         key = r,
                         onDelete = { if (vm.prefs.confirmSwipeDelete) confirmDelete = r else vm.deleteWithUndo(r, view) },
-                        onFlag = { vm.toggleFlagWithUndo(r) },
+                        onFlag = {
+                            // Undoing an unflag flags it again.
+                            val k = r.acc + ":" + r.threadId
+                            if (!r.flagged) flaggedHere += k
+                            vm.toggleFlagWithUndo(r) { if (r.flagged) flaggedHere += k else flaggedHere -= k }
+                        },
                         enabled = selected.isEmpty(),
                     ) {
                         ThreadRowView(
@@ -391,7 +399,10 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
                 onRead = { run(vm, selected, null) { acc, ids -> vm.setSeen(acc, ids, anyUnread) }; selectedKeys = emptySet() },
                 readIcon = if (anyUnread) R.drawable.ic_check else R.drawable.ic_unread,
                 readLabel = if (anyUnread) R.string.tool_read else R.string.tool_unread,
-                onFlag = { run(vm, selected, view) { acc, ids -> vm.setFlagged(acc, ids, anyUnflagged) }; selectedKeys = emptySet() },
+                onFlag = {
+                    if (anyUnflagged) flaggedHere += selected.map { it.acc + ":" + it.threadId }
+                    run(vm, selected, view) { acc, ids -> vm.setFlagged(acc, ids, anyUnflagged) }; selectedKeys = emptySet()
+                },
                 onArchive = { run(vm, selected, view) { acc, ids -> vm.archive(acc, ids) }; selectedKeys = emptySet() },
                 onDelete = {
                     val rows = selected.toList()
