@@ -54,15 +54,26 @@ private fun load(context: Context, photo: String?, email: String): ImageBitmap? 
         photo == null -> null
         photo.startsWith("fm:") -> runCatching {
             val (acc, href) = photo.removePrefix("fm:").split('\u0001', limit = 2)
-            MailDb.get(context).fmPhoto(acc, href)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+            MailDb.get(context).fmPhoto(acc, href)?.let { decode(it) }
         }.getOrNull()
-        else -> runCatching { context.contentResolver.openInputStream(Uri.parse(photo))?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
+        else -> runCatching { context.contentResolver.openInputStream(Uri.parse(photo))?.use { decode(it.readBytes()) } }.getOrNull()
     }
     // A failed request is not remembered: the next showing asks again.
     val found = own?.asImageBitmap()?.let { Found(it) } ?: gravatar(context, email) ?: return null
     memory.put(key, found)
     return found.bitmap
 }
+
+/** A picture read small: never under [SIDE] pixels on its shorter side, so a card with a large one takes no more memory than the others. */
+private fun decode(bytes: ByteArray): android.graphics.Bitmap? {
+    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
+    var step = 1
+    while (minOf(size.outWidth, size.outHeight) / (step * 2) >= SIDE) step *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = step })
+}
+
+private const val SIDE = 160
 
 /** Gravatar by the SHA-256 of the address; a 404 is remembered for a week so the same address is not asked again. Null when it could not be asked. */
 private fun gravatar(context: Context, email: String): Found? {

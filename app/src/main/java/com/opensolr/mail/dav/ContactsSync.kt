@@ -65,18 +65,19 @@ class ContactsSync(context: Context, private val account: MailAccount) {
         /** Books are looked at again after this long; opening the contacts or writing a message is what asks. */
         const val FRESH_MS = 6 * 60 * 60 * 1000L
 
-        /** Every account's books, when last read more than [maxAgeMs] ago; one run at a time, failures leave what is stored. */
+        /** Every account's books, when last read more than [maxAgeMs] ago; one run at a time, failures leave what is stored. True when anything stored changed. */
         suspend fun refresh(context: Context, maxAgeMs: Long = FRESH_MS): Boolean = lock.withLock {
             val sp = context.getSharedPreferences("contacts", Context.MODE_PRIVATE)
-            var changed = false
+            val db = MailDb.get(context)
+            val before = db.fmStamp
             AccountStore.get(context).all().forEach { a ->
                 val key = "synced_" + a.key
                 if (System.currentTimeMillis() - sp.getLong(key, 0L) < maxAgeMs) return@forEach
                 runCatching { ContactsSync(context, a).run() }
-                    .onSuccess { sp.edit().putLong(key, System.currentTimeMillis()).apply(); changed = true }
+                    .onSuccess { sp.edit().putLong(key, System.currentTimeMillis()).apply() }
                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; android.util.Log.w("ContactsSync", "sync failed", it) }
             }
-            changed
+            db.fmStamp != before
         }
 
         private const val PROPFIND_PRINCIPAL = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:current-user-principal/></d:prop></d:propfind>"
