@@ -1070,7 +1070,7 @@ class MailIndexer(private val context: Context) {
 
     /**
      * Reads what is inside the attachments, on api.opensolr.com: pictures through OCR,
-     * documents through doc_to_text. The text goes into the document and into its vector.
+     * documents through doc_to_text. The text goes into the document; its vector is made of date, subject and body only.
      * True when nothing is left to read (or the documents endpoint is not live yet).
      */
     private suspend fun attachmentPass(solr: SolrClient, name: String): Boolean {
@@ -1083,7 +1083,7 @@ class MailIndexer(private val context: Context) {
             // new mail waits for no attachment: the run hands over and the next one indexes it first
             if (db.indexPending() > 0) return false
             val mine = localFilter() ?: return true
-            val res = solr.select(listOf("q" to "*:*", "fq" to "att_todo_b:true", "fq" to mine.first, "acc" to mine.second, "rows" to "20", "sort" to "received_dt desc, id asc", "cursorMark" to cursor, "fl" to "account_s,email_id_s"))
+            val res = solr.select(listOf("q" to "*:*", "fq" to "att_todo_b:true", "fq" to mine.first, "acc" to mine.second, "rows" to "20", "sort" to "received_dt desc, id asc", "cursorMark" to cursor, "fl" to "account_s,email_id_s,dv_i,vec_b,vec_skip_b,indexed_at_dt"))
             val docs = res.optJSONObject("response")?.optJSONArray("docs") ?: return true
             val left = res.optJSONObject("response")?.optLong("numFound") ?: 0L
             // Nothing to read is not a stage at work: the phase moves only when there is something left.
@@ -1097,8 +1097,10 @@ class MailIndexer(private val context: Context) {
             for ((acc, list) in byAcc) {
                 val account = localAccount(acc) ?: continue
                 val ids = list.map { it.optString("email_id_s") }
-                val fresh = try {
-                    readAttachments(account, name, ids)
+                val boxes = db.mailboxes(account.key).associateBy { it.id }
+                val notes = notesBox(boxes.values)
+                val (fresh, there) = try {
+                    readAttachments(account, name, ids, notes)
                 } catch (e: com.opensolr.mail.net.EndpointMissingException) {
                     com.opensolr.mail.util.Diag.log("MailIndexer", "attachments: endpoint missing", e)
                     return true
@@ -1109,18 +1111,47 @@ class MailIndexer(private val context: Context) {
                 } catch (e: VectorNotAllowedException) {
                     return true
                 }
-                val boxes = db.mailboxes(account.key).associateBy { it.id }
-                indexFull(Jmap(context, account), solr, name, account, fresh.keys.toList(), boxes, notesBox(boxes.values), fresh)
+                // A document as it should be only gets the text; one written the old way, without its vector, or whose message
+                // is no longer at Fastmail goes the whole way: read again, written again or removed.
+                val whole = list.filter { writtenWhole(it) }.map { it.optString("email_id_s") }.filterTo(HashSet()) { it in there }
+                val (add, rewrite) = fresh.keys.partition { it in whole }
+                if (add.isNotEmpty()) addAttachmentText(solr, account, fresh.filterKeys { it in whole })
+                if (rewrite.isNotEmpty()) indexFull(Jmap(context, account), solr, name, account, rewrite, boxes, notes, fresh)
             }
         }
         return false
     }
 
-    /** The text of the readable attachments of several messages (one Email/get for all of them), read on api.opensolr.com, which fetches them from Fastmail itself. */
-    private suspend fun readAttachments(account: MailAccount, index: String, emailIds: List<String>): Map<String, String> {
+    /** True for a document written the current way, since the last reindex, with its vector or marked as having none. */
+    private fun writtenWhole(d: JSONObject): Boolean {
+        val since = context.getSharedPreferences("index_status", Context.MODE_PRIVATE).getLong("rewrite_since", 0L)
+        return d.optInt("dv_i") == DOC_VERSION && (d.optBoolean("vec_b") || d.optBoolean("vec_skip_b")) &&
+            MailSync.parseDate(d.optString("indexed_at_dt")) >= since - since % 1000
+    }
+
+    /** The text read out of their attachments set on documents already in the index, nothing else of them touched. */
+    private suspend fun addAttachmentText(solr: SolrClient, account: MailAccount, texts: Map<String, String>) {
+        val docs = JSONArray()
+        texts.forEach { (id, text) ->
+            docs.put(JSONObject().put("id", docId(account, id)).put("attachment_text_t", JSONObject().put("set", text.take(MAX_ATTACHMENT_TEXT)))
+                .put("att_todo_b", JSONObject().put("set", false)))
+        }
+        indexWriteLock.withLock { solr.setExisting(docs, LIVE_COMMIT_MS) }
+        changedSinceCount = true
+        touched = true
+    }
+
+    /**
+     * The text of the readable attachments of several messages (one Email/get for all of them), read on api.opensolr.com, which fetches
+     * them from Fastmail itself; and which of the messages are still there for the index, not only in [notes].
+     */
+    private suspend fun readAttachments(account: MailAccount, index: String, emailIds: List<String>, notes: Mailbox?): Pair<Map<String, String>, Set<String>> {
         val jmap = Jmap(context, account)
-        val r = jmap.call("Email/get", JSONObject().put("ids", JSONArray(emailIds)).put("properties", JSONArray(listOf("id", "attachments"))))
+        val r = jmap.call("Email/get", JSONObject().put("ids", JSONArray(emailIds)).put("properties", JSONArray(listOf("id", "mailboxIds", "attachments"))))
         val list = r.getJSONArray("list")
+        val there = (0 until list.length()).map { list.getJSONObject(it) }
+            .filterNot { o -> notes != null && o.optJSONObject("mailboxIds")?.keys()?.asSequence().orEmpty().all { it == notes.id } }
+            .mapTo(HashSet()) { it.getString("id") }
         val perMessage = (0 until list.length()).associate { i ->
             val o = list.getJSONObject(i)
             o.getString("id") to MailSync.parseBody(o.put("bodyValues", JSONObject())).attachments.filter { readable(it) }.take(10)
@@ -1167,7 +1198,7 @@ class MailIndexer(private val context: Context) {
             }
             chunk.forEachIndexed { i, a -> deliver(a.blobId, read.getOrNull(i).orEmpty()) }
         }
-        return texts.mapValues { it.value.toString().trim() }
+        return texts.mapValues { it.value.toString().trim() } to there
     }
 
     private fun notesBox(boxes: Collection<Mailbox>): Mailbox? = boxes.firstOrNull { it.parentId == null && it.role == null && it.name.equals("Notes", true) }
