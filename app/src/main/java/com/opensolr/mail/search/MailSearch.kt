@@ -7,6 +7,8 @@ import com.opensolr.mail.index.MailIndexer
 import com.opensolr.mail.index.SolrClient
 import com.opensolr.mail.jmap.MailSync
 import com.opensolr.mail.net.OpensolrApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -107,7 +109,11 @@ class MailSearch(private val context: Context) {
     )
 
 
-    suspend fun search(text: String, filters: Filters, groupBy: GroupBy, start: Int = 0, rows: Int = 40, byRelevance: Boolean = false, timeWords: Boolean = true, wordsOnly: Boolean = false): Result {
+    /** Everything a search does (the sealed index address, the local database, reading the answer) stays off the caller's thread. */
+    suspend fun search(text: String, filters: Filters, groupBy: GroupBy, start: Int = 0, rows: Int = 40, byRelevance: Boolean = false, timeWords: Boolean = true, wordsOnly: Boolean = false): Result =
+        withContext(Dispatchers.IO) { find(text, filters, groupBy, start, rows, byRelevance, timeWords, wordsOnly) }
+
+    private suspend fun find(text: String, filters: Filters, groupBy: GroupBy, start: Int, rows: Int, byRelevance: Boolean, timeWords: Boolean, wordsOnly: Boolean): Result {
         val connection = MailIndex(context).ensure()
         val solr = SolrClient(connection)
         // Words of time ("last month", "2 years ago") leave the text and keep only the messages of the days they mean:
@@ -288,7 +294,7 @@ class MailSearch(private val context: Context) {
             // The fragment with the words found, from the body or an attachment; a plain summary only when neither has them.
             val body = h?.optJSONArray("body_t")?.optString(0).orEmpty()
             val att = h?.optJSONArray("attachment_text_t")?.optString(0).orEmpty()
-            val found = listOf(body, att).firstOrNull { "<em>" in it }?.replace(Regex("\\s+"), " ")?.trim()
+            val found = listOf(body, att).firstOrNull { "<em>" in it }?.replace(SPACES, " ")?.trim()
             // One line in the list: it starts shortly before the first word found, so that word is always in view.
             val snippet = found?.let { f -> val at = f.indexOf("<em>"); if (at > 40) "\u2026" + f.substring(f.lastIndexOf(' ', at - 30).coerceAtLeast(0)).trimStart() else f }
                 ?: d.optString("preview_t").ifBlank { body }
@@ -360,7 +366,7 @@ class MailSearch(private val context: Context) {
         val facets = Filters.FACETS.associateWith { facetList(ff?.optJSONArray(it)) }
         val names = HashMap<String, Pair<String, Int>>()
         (facetList(ff?.optJSONArray("from_names")) + facetList(ff?.optJSONArray("to_names"))).forEach { f ->
-            val m = Regex("^(.*) \\(([^()]+@[^()]+)\\)$").find(f.value) ?: return@forEach
+            val m = NAME_ADDRESS.find(f.value) ?: return@forEach
             val email = m.groupValues[2]
             val best = names[email]
             if (best == null || f.count > best.second) names[email] = m.groupValues[1] to f.count
@@ -376,7 +382,9 @@ class MailSearch(private val context: Context) {
      * case) and the conversations whose subject, people or attachment names start with its words (edge n-grams), the
      * best first and the newest among equals. Only this phone's accounts; nothing is created when there is no index yet.
      */
-    suspend fun suggest(typed: String): Suggestions {
+    suspend fun suggest(typed: String): Suggestions = withContext(Dispatchers.IO) { suggestions(typed) }
+
+    private suspend fun suggestions(typed: String): Suggestions {
         val text = LEXICAL_SYNTAX.replace(typed.trim().take(100), " ").replace(SPACES, " ").trim()
         val connection = com.opensolr.mail.net.IndexConnection.fromJson(prefs.connectionJson) ?: return Suggestions(emptyList(), emptyList())
         val local = store.all()
@@ -425,7 +433,10 @@ class MailSearch(private val context: Context) {
      * on screen, in that order. Those under [ANSWER_SHARE] of the best score stay out; a result that is a conversation
      * goes whole, each message a document of its own with only the words its writer added. No other search is made.
      */
-    suspend fun answer(question: String, top: List<AiPrompt.Doc>, highlights: Map<String, Map<String, List<String>>>, onRefs: (List<AnswerRef>) -> Unit = {}, onChunk: (String) -> Unit) {
+    suspend fun answer(question: String, top: List<AiPrompt.Doc>, highlights: Map<String, Map<String, List<String>>>, onRefs: (List<AnswerRef>) -> Unit = {}, onChunk: (String) -> Unit) =
+        withContext(Dispatchers.IO) { write(question, top, onRefs, onChunk) }
+
+    private suspend fun write(question: String, top: List<AiPrompt.Doc>, onRefs: (List<AnswerRef>) -> Unit, onChunk: (String) -> Unit) {
         // No AI answer without AI in the plan or with the month's allowance spent: no request is made.
         if (!(prefs.limits?.aiUsable ?: prefs.vectorAllowed)) return
         val best = top.take(ANSWER_ROWS).mapNotNull { it.score }.maxOrNull() ?: 0.0
@@ -544,7 +555,8 @@ class MailSearch(private val context: Context) {
         if (ctx.isEmpty()) return
         // A name the question itself contains is the question echoed back, not a pointer to that mail: it is never a link.
         val asked = question.lowercase()
-        onRefs(refs.values.filterNot { asked.contains(it.label.lowercase()) })
+        val named = refs.values.filterNot { asked.contains(it.label.lowercase()) }
+        withContext(Dispatchers.Main.immediate) { onRefs(named) }
         api.aiAnswer(connection.indexName, AiPrompt.answerInstruction(ctx, question, prefs.aiInstructions), onChunk)
     }
 
@@ -716,6 +728,8 @@ class MailSearch(private val context: Context) {
         private val SEPARATOR_RUN = Regex("([-=_*~#.•·|])\\1{3,}")
         private val REPLY_PREFIX = Regex("^((re|fw|fwd|aw|tr|r|răspuns)(\\[\\d+\\])?\\s*:\\s*)+", RegexOption.IGNORE_CASE)
         private val SPACES = Regex("\\s+")
+        /** A person as the index names them: "Name (address)". */
+        private val NAME_ADDRESS = Regex("^(.*) \\(([^()]+@[^()]+)\\)$")
         private val LEXICAL_SYNTAX = Regex("[?*~^(){}\\[\\]!\\\\/]")
         private val QUOTE_HEAD = Regex("(?i)^(On .{4,200}wrote:|Le .{4,200}a \u00e9crit\\s?:|Am .{4,200}schrieb .{1,120}:|\u00cen .{4,200}a scris:|-{2,}\\s*(Original Message|Mesaj original|Urspr\u00fcngliche Nachricht)\\s*-{2,}|_{10,})$")
 

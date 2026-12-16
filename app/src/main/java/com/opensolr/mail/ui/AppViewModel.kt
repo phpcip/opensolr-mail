@@ -724,7 +724,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** What the answer may name and a tap opens: the attachments and subjects of the mails it was given. */
     var aiRefs by mutableStateOf<kotlin.collections.List<com.opensolr.mail.search.MailSearch.AnswerRef>>(emptyList())
         private set
-    private var aiJob: Job? = null
+    @Volatile private var aiJob: Job? = null
 
     fun askAi(question: String, top: kotlin.collections.List<com.opensolr.mail.search.AiPrompt.Doc>, highlights: Map<String, Map<String, kotlin.collections.List<String>>>) {
         aiJob?.cancel()

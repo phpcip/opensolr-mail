@@ -821,10 +821,16 @@ class MailDb private constructor(context: Context) : SQLiteOpenHelper(context.ap
         touch()
     }
 
-    /** Conversations to keep out of search now, per account, with whether each is gone for good; expired rows go. */
+    @Volatile private var hiddenSwept = 0L
+
+    /** Conversations to keep out of search now, per account, with whether each is gone for good. Expired rows go once a day: a search does not wait behind a write. */
     fun hidden(): List<Triple<String, String, Boolean>> {
-        writableDatabase.delete("hidden", "until < ?", arrayOf(System.currentTimeMillis().toString()))
-        return readableDatabase.rawQuery("SELECT acc, thread, forever FROM hidden", null).use { c ->
+        val now = System.currentTimeMillis()
+        if (now - hiddenSwept > 86_400_000L) {
+            hiddenSwept = now
+            writableDatabase.delete("hidden", "until < ?", arrayOf(now.toString()))
+        }
+        return readableDatabase.rawQuery("SELECT acc, thread, forever FROM hidden WHERE until >= ?", arrayOf(now.toString())).use { c ->
             generateSequence { if (c.moveToNext()) Triple(c.getString(0), c.getString(1), c.getInt(2) != 0) else null }.toList()
         }
     }
