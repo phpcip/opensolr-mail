@@ -783,7 +783,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
             fun each(block: suspend (String, List<String>) -> Unit) {
                 val rows = selectedRows
                 vm.blocking = context.getString(R.string.whole_working)
-                vm.viewModelScopeLaunch { try { vm.holdThreads(rows); rows.groupBy { it.acc }.forEach { (acc, rs) -> block(acc, rs.flatMap { vm.threadIds(it) }) } } finally { vm.blocking = null } }
+                vm.viewModelScopeLaunch { try { vm.holdThreads(rows); rows.groupBy { it.acc }.forEach { (acc, rs) -> block(acc, vm.threadIds(acc, rs)) } } finally { vm.blocking = null } }
             }
             SelectionBar(
                 count = selectedRows.size, inBins = selectedRows.count { binOf[it.acc + ":" + it.threadId] != null }, flagging = anyUnflagged,
@@ -815,7 +815,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                     val rows = selectedRows
                     val notJunk = rows.all { binOf[it.acc + ":" + it.threadId] == "junk" }
                     vm.blocking = context.getString(R.string.whole_working)
-                    vm.viewModelScopeLaunch { try { vm.holdThreads(rows); rows.groupBy { it.acc }.forEach { (acc, rs) -> vm.restoreToInbox(acc, rs.flatMap { vm.threadIds(it, viewOf(it)) }, notJunk) } } finally { vm.blocking = null } }
+                    vm.viewModelScopeLaunch { try { vm.holdThreads(rows); rows.groupBy { it.acc }.forEach { (acc, rs) -> vm.restoreToInbox(acc, vm.threadIds(acc, rs, ::viewOf), notJunk) } } finally { vm.blocking = null } }
                     rows.forEach { binOf.remove(it.acc + ":" + it.threadId) }
                     selectedKeys = emptySet()
                 },

@@ -552,6 +552,30 @@ class MailDb private constructor(context: Context) : SQLiteOpenHelper(context.ap
             generateSequence { if (c.moveToNext()) readMessage(c) else null }.toList()
         })
 
+    /** A message of a conversation, as much of it as an action needs. */
+    class Part(val id: String, val flagged: Boolean, val boxes: Set<String>)
+
+    /** The messages of each conversation of [threads] held here, oldest first: no headers, no bodies, one query per 400. */
+    fun threadParts(acc: String, threads: Collection<String>): Map<String, List<Part>> {
+        val out = HashMap<String, MutableList<Part>>()
+        threads.distinct().chunked(400).forEach { chunk ->
+            readableDatabase.rawQuery(
+                "SELECT m.thread, m.id, m.flagged, b.box FROM message m LEFT JOIN msg_box b ON b.acc = m.acc AND b.msg = m.id " +
+                    "WHERE m.acc = ? AND m.thread IN (${chunk.joinToString(",") { "?" }}) ORDER BY m.thread, m.received, m.rowid",
+                arrayOf(acc) + chunk,
+            ).use { c ->
+                var boxes = HashSet<String>()
+                while (c.moveToNext()) {
+                    val list = out.getOrPut(c.getString(0)) { ArrayList() }
+                    val id = c.getString(1)
+                    if (list.lastOrNull()?.id != id) { boxes = HashSet(); list += Part(id, c.getInt(2) == 1, boxes) }
+                    if (!c.isNull(3)) boxes += c.getString(3)
+                }
+            }
+        }
+        return out
+    }
+
     /** [thread] without the words and HTML of its messages. */
     fun threadHeaders(acc: String, threadId: String): List<Message> =
         withBoxes(readableDatabase.rawQuery("SELECT $HEADER_COLS FROM message WHERE acc = ? AND thread = ? ORDER BY received ASC", arrayOf(acc, threadId)).use { c ->

@@ -661,7 +661,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
             holdThreads(rows)
             rows.groupBy { it.acc }.forEach { (acc, rs) ->
-                val ids = rs.flatMap { threadIds(it) }
+                val ids = threadIds(acc, rs)
                 withContext(Dispatchers.IO) { db.hide(acc, rs.map { it.threadId }, forever = false) }
                 io { actions.reportJunk(acc, ids) }
             }
@@ -1102,24 +1102,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Trash or junk delete of many conversations: their message ids per account, hidden once per account, not one by one. */
     suspend fun deleteMany(rows: kotlin.collections.List<ThreadRow>, viewOf: (ThreadRow) -> View?) {
         holdThreads(rows)
-        val perAcc = HashMap<String, ArrayList<String>>()
+        val perAcc = HashMap<String, kotlin.collections.List<String>>()
         val hideKeep = HashMap<String, ArrayList<String>>()
         val hideForever = HashMap<String, ArrayList<String>>()
-        rows.forEach { row ->
-            val view = viewOf(row)
-            val bin = when (view) {
-                is View.Unified -> view.role == com.opensolr.mail.data.Role.TRASH || view.role == com.opensolr.mail.data.Role.JUNK
-                is View.Box -> withContext(Dispatchers.IO) { db.mailboxes(row.acc).firstOrNull { it.id == view.mailboxId }?.role } in setOf("trash", "junk")
-                else -> false
+        rows.groupBy { it.acc }.forEach { (acc, rs) ->
+            val bins = withContext(Dispatchers.IO) { db.mailboxes(acc) }.filter { it.role == "trash" || it.role == "junk" }.map { it.id }.toSet()
+            // The bin each conversation lies in, where a delete takes only what is there; null anywhere else.
+            val binOf = rs.associate { row ->
+                row.threadId to viewOf(row)?.takeIf { v ->
+                    when (v) {
+                        is View.Unified -> v.role == com.opensolr.mail.data.Role.TRASH || v.role == com.opensolr.mail.data.Role.JUNK
+                        is View.Box -> v.mailboxId in bins
+                        else -> false
+                    }
+                }
             }
-            perAcc.getOrPut(row.acc) { ArrayList() } += threadIds(row, if (bin) view else null)
-            (if (bin) hideForever else hideKeep).getOrPut(row.acc) { ArrayList() } += row.threadId
+            perAcc[acc] = threadIds(acc, rs) { binOf[it.threadId] }
+            rs.forEach { row -> (if (binOf[row.threadId] != null) hideForever else hideKeep).getOrPut(acc) { ArrayList() } += row.threadId }
         }
         withContext(Dispatchers.IO) {
             hideKeep.forEach { (acc, t) -> db.hide(acc, t, forever = false) }
             hideForever.forEach { (acc, t) -> db.hide(acc, t, forever = true) }
+            perAcc.forEach { (acc, ids) -> actions.delete(acc, ids) }
         }
-        perAcc.forEach { (acc, ids) -> actions.delete(acc, ids) }
     }
 
     suspend fun deleteIds(row: ThreadRow, view: View?): kotlin.collections.List<String> {
@@ -1189,28 +1194,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun holdThreads(rows: kotlin.collections.List<ThreadRow>) = withContext(Dispatchers.IO) {
         rows.groupBy { it.acc }.forEach { (acc, rs) ->
             val a = store.get(acc) ?: return@forEach
-            val missing = rs.map { it.threadId }.filter { it.isNotEmpty() }.distinct().filter { db.thread(acc, it).isEmpty() }
+            val wanted = rs.map { it.threadId }.filter { it.isNotEmpty() }.distinct()
+            val here = db.threadSizes(acc, wanted)
+            val missing = wanted.filter { it !in here }
             if (missing.isNotEmpty()) runCatching { sync.fetchThreads(a, missing) }
         }
     }
 
-    suspend fun threadIds(row: ThreadRow, view: View? = null): kotlin.collections.List<String> = withContext(Dispatchers.IO) {
+    suspend fun threadIds(row: ThreadRow, view: View? = null): kotlin.collections.List<String> = threadIds(row.acc, listOf(row)) { view }
+
+    /** The messages an action on the conversations [rows] of one account reaches, in their order; with a view, only those lying in it. */
+    suspend fun threadIds(acc: String, rows: kotlin.collections.List<ThreadRow>, viewOf: (ThreadRow) -> View? = { null }): kotlin.collections.List<String> = withContext(Dispatchers.IO) {
+        val parts = HashMap(db.threadParts(acc, rows.map { it.threadId }))
         // A search result can be a conversation this phone does not hold yet: it is fetched first, so the
         // action reaches every message of it instead of none.
-        var msgs = db.thread(row.acc, row.threadId)
-        if (msgs.isEmpty() && row.threadId.isNotEmpty()) {
-            store.get(row.acc)?.let { a -> runCatching { sync.fetchThread(a, row.threadId) } }
-            msgs = db.thread(row.acc, row.threadId)
+        val missing = rows.map { it.threadId }.filter { it.isNotEmpty() && it !in parts }.distinct()
+        if (missing.isNotEmpty()) {
+            store.get(acc)?.let { a -> missing.forEach { runCatching { sync.fetchThread(a, it) } } }
+            parts.putAll(db.threadParts(acc, missing))
         }
-        when (view) {
-            null -> msgs
-            is View.Box -> msgs.filter { view.mailboxId in it.mailboxIds }
-            is View.Unified -> {
-                val ids = db.mailboxes(row.acc).filter { it.role == view.role.jmap }.map { it.id }.toSet()
-                msgs.filter { m -> m.mailboxIds.any { it in ids } }
-            }
-            View.Flagged -> msgs.filter { it.flagged }
-        }.map { it.id }
+        val boxes by lazy { db.mailboxes(acc) }
+        rows.flatMap { row ->
+            val msgs = parts[row.threadId].orEmpty()
+            when (val view = viewOf(row)) {
+                null -> msgs
+                is View.Box -> msgs.filter { view.mailboxId in it.boxes }
+                is View.Unified -> {
+                    val ids = boxes.filter { it.role == view.role.jmap }.map { it.id }.toSet()
+                    msgs.filter { m -> m.boxes.any { it in ids } }
+                }
+                View.Flagged -> msgs.filter { it.flagged }
+            }.map { it.id }
+        }
     }
 
     // ---------------- updates ----------------

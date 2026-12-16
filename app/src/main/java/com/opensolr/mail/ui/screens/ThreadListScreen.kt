@@ -422,7 +422,7 @@ private fun run(vm: AppViewModel, rows: Set<ThreadRow>, view: View?, action: (St
     vm.viewModelScopeLaunch {
         try {
             vm.holdThreads(rows.toList())
-            rows.groupBy { it.acc }.forEach { (acc, rs) -> action(acc, rs.flatMap { vm.threadIds(it, view) }) }
+            rows.groupBy { it.acc }.forEach { (acc, rs) -> action(acc, vm.threadIds(acc, rs) { view }) }
         } finally { vm.blocking = null }
     }
 }
