@@ -670,34 +670,62 @@ class MailDb private constructor(context: Context) : SQLiteOpenHelper(context.ap
         )
     }
 
+    /** The messages of [view] as a query and its arguments, the folders found first: only what lies in them is gone through. Null when there is no such folder. */
+    private fun scopeOf(view: View, accounts: Set<String>): Pair<String, List<String>>? {
+        if (accounts.isEmpty()) return null
+        val accMarks = accounts.joinToString(",") { "?" }
+        if (view == View.Flagged) return (
+            "SELECT m.acc, m.thread, m.seen, m.flagged, m.has_att FROM message m " +
+                "WHERE m.flagged = 1 AND m.acc IN ($accMarks) AND NOT EXISTS (SELECT 1 FROM msg_box b JOIN mailbox x ON x.acc = b.acc AND x.id = b.box " +
+                "WHERE b.acc = m.acc AND b.msg = m.id AND x.role IN ('trash','junk'))"
+            ) to accounts.toList()
+        val boxes = if (view is View.Box) listOf(view.acc to view.mailboxId) else readableDatabase.rawQuery(
+            "SELECT acc, id FROM mailbox WHERE role = ? AND acc IN ($accMarks)", arrayOf((view as View.Unified).role.jmap) + accounts,
+        ).use { c -> generateSequence { if (c.moveToNext()) c.getString(0) to c.getString(1) else null }.toList() }
+        if (boxes.isEmpty()) return null
+        // CROSS JOIN keeps this order in SQLite: the folder's own rows, then each message by its key.
+        return "SELECT m.acc, m.thread, m.seen, m.flagged, m.has_att FROM msg_box b CROSS JOIN message m ON m.acc = b.acc AND m.id = b.msg WHERE " +
+            boxes.joinToString(" OR ") { "(b.acc = ? AND b.box = ?)" } to boxes.flatMap { listOf(it.first, it.second) }
+    }
+
+    /** One conversation of a list, before the words of its row are read. */
+    private data class Group(val acc: String, val thread: String, val latest: Long, val count: Int, val unread: Boolean, val flagged: Boolean, val att: Boolean)
+
+    private fun groups(sql: String, args: List<String>): List<Group> = readableDatabase.rawQuery(sql, args.toTypedArray()).use { c ->
+        generateSequence {
+            if (c.moveToNext()) Group(c.getString(0), c.getString(1), c.getLong(2), c.getInt(3), c.getInt(4) == 0, c.getInt(5) == 1, c.getInt(6) == 1) else null
+        }.toList()
+    }
+
+    /**
+     * A list with its flagged conversations pinned above the rest: the newest [pinned] flagged ones and the newest [limit]
+     * of the others, the same as [threads] called for each, from one reading of the folder.
+     */
+    fun threadsPinned(view: View, accounts: Set<String>, pinned: Int, limit: Int): Pair<List<ThreadRow>, List<ThreadRow>> {
+        val (scope, args) = scopeOf(view, accounts) ?: return emptyList<ThreadRow>() to emptyList()
+        val order = "ORDER BY f DESC, latest DESC, acc, thread"
+        // The messages of a conversation are counted for the rows taken, not for every conversation of the folder.
+        val all = groups(
+            "SELECT p.acc AS acc, p.thread AS thread, p.latest AS latest, " +
+                "(SELECT COUNT(DISTINCT $ONE_COPY) FROM message t WHERE t.acc = p.acc AND t.thread = p.thread), p.s, p.f AS f, p.a FROM (" +
+                "SELECT g.acc AS acc, g.thread AS thread, (SELECT MAX(t.received) FROM message t WHERE t.acc = g.acc AND t.thread = g.thread) AS latest, " +
+                "g.s AS s, g.f AS f, g.a AS a FROM (SELECT acc, thread, MIN(seen) AS s, MAX(flagged) AS f, MAX(has_att) AS a FROM ($scope) GROUP BY acc, thread) g " +
+                "$order LIMIT ${pinned + limit}) p $order",
+            args,
+        )
+        val (top, others) = all.partition { it.flagged }
+        // More flagged ones than are pinned: they stand where the others would, which are read on their own.
+        if (top.size > pinned) return rowsOf(top.take(pinned)) to threads(view, accounts, limit, 0, flagged = false)
+        return rowsOf(top + others.take(limit)).partition { it.flagged }
+    }
+
     /**
      * The conversations of [view], newest first. Each row stands for the latest message of the thread
      * inside the view; [limit] rows from [offset]. One grouped query, with the per-thread details
      * read back for the page only.
      */
     fun threads(view: View, accounts: Set<String>, limit: Int, offset: Int, flagged: Boolean? = null): List<ThreadRow> {
-        if (accounts.isEmpty()) return emptyList()
-        val accMarks = accounts.joinToString(",") { "?" }
-        val args = ArrayList<String>()
-        val scope = when (view) {
-            is View.Unified -> {
-                args += view.role.jmap; args += accounts
-                "SELECT m.acc, m.thread, m.id, m.received, m.seen, m.flagged, m.has_att FROM message m " +
-                    "JOIN msg_box b ON b.acc = m.acc AND b.msg = m.id JOIN mailbox x ON x.acc = b.acc AND x.id = b.box " +
-                    "WHERE x.role = ? AND m.acc IN ($accMarks)"
-            }
-            is View.Box -> {
-                args += view.acc; args += view.mailboxId
-                "SELECT m.acc, m.thread, m.id, m.received, m.seen, m.flagged, m.has_att FROM message m " +
-                    "JOIN msg_box b ON b.acc = m.acc AND b.msg = m.id WHERE b.acc = ? AND b.box = ?"
-            }
-            View.Flagged -> {
-                args += accounts
-                "SELECT m.acc, m.thread, m.id, m.received, m.seen, m.flagged, m.has_att FROM message m " +
-                    "WHERE m.flagged = 1 AND m.acc IN ($accMarks) AND NOT EXISTS (SELECT 1 FROM msg_box b JOIN mailbox x ON x.acc = b.acc AND x.id = b.box " +
-                    "WHERE b.acc = m.acc AND b.msg = m.id AND x.role IN ('trash','junk'))"
-            }
-        }
+        val (scope, args) = scopeOf(view, accounts) ?: return emptyList()
         // A conversation sorts by its newest message anywhere (a reply in Sent brings it back up), and
         // counts every message it holds; both read through the (acc, thread, received) index.
         val sql = "SELECT g.acc, g.thread, " +
@@ -705,13 +733,12 @@ class MailDb private constructor(context: Context) : SQLiteOpenHelper(context.ap
             "(SELECT COUNT(DISTINCT $ONE_COPY) FROM message t WHERE t.acc = g.acc AND t.thread = g.thread), g.s, g.f, g.a " +
             "FROM (SELECT acc, thread, MIN(seen) AS s, MAX(flagged) AS f, MAX(has_att) AS a FROM ($scope) GROUP BY acc, thread" +
             (when (flagged) { true -> " HAVING MAX(flagged) = 1"; false -> " HAVING MAX(flagged) = 0"; null -> "" }) +
-            ") g ORDER BY latest DESC LIMIT $limit OFFSET $offset"
-        data class G(val acc: String, val thread: String, val latest: Long, val count: Int, val unread: Boolean, val flagged: Boolean, val att: Boolean)
-        val groups = readableDatabase.rawQuery(sql, args.toTypedArray()).use { c ->
-            generateSequence {
-                if (c.moveToNext()) G(c.getString(0), c.getString(1), c.getLong(2), c.getInt(3), c.getInt(4) == 0, c.getInt(5) == 1, c.getInt(6) == 1) else null
-            }.toList()
-        }
+            ") g ORDER BY latest DESC, g.acc, g.thread LIMIT $limit OFFSET $offset"
+        return rowsOf(groups(sql, args))
+    }
+
+    /** The words of each conversation's row: its newest message, who wrote in it. */
+    private fun rowsOf(groups: List<Group>): List<ThreadRow> {
         if (groups.isEmpty()) return emptyList()
 
         val details = HashMap<Pair<String, String>, Triple<String, String, String>>()

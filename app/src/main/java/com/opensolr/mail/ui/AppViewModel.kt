@@ -526,6 +526,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         db.threads(view, accounts, limit, 0, flagged)
     }
 
+    /** The list as it shows, read once: the flagged conversations pinned on top (500 at most) and the first [limit] of the others. */
+    suspend fun threadsPinned(view: View, limit: Int): Pair<kotlin.collections.List<ThreadRow>, kotlin.collections.List<ThreadRow>> = withContext(Dispatchers.IO) {
+        db.threadsPinned(view, store.all().map { it.key }.toSet(), 500, limit)
+    }
+
     suspend fun loadOlder(view: View): Int = withContext(Dispatchers.IO) {
         try {
             sync.loadOlder(view)
