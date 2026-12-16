@@ -141,10 +141,10 @@ fun MailboxesScreen(vm: AppViewModel) {
         }
         Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = sides()) {
-            item(key = "h:unified") { SectionHeader(stringResource(R.string.all_accounts), null, unread["inbox"] ?: 0, "unified" in open) { toggle("unified") } }
+            item(key = "h:unified", contentType = "head") { SectionHeader(stringResource(R.string.all_accounts), null, unread["inbox"] ?: 0, "unified" in open) { toggle("unified") } }
             if ("unified" in open) {
                 // The folders in the order the reader set; in reorder mode each has arrows to move it up or down.
-                items(unifiedOrder, key = { "u:$it" }) { key ->
+                items(unifiedOrder, key = { "u:$it" }, contentType = { "view" }) { key ->
                     val role = Role.entries.firstOrNull { it.jmap == key }
                     Row(itemMotion().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
@@ -171,7 +171,7 @@ fun MailboxesScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                item(key = "u:reorder") {
+                item(key = "u:reorder", contentType = "reorder") {
                     val view = androidx.compose.ui.platform.LocalView.current
                     val press = rememberPress()
                     Row(
@@ -188,25 +188,25 @@ fun MailboxesScreen(vm: AppViewModel) {
             accounts.forEach { a ->
                 val mine = boxes.filter { it.acc == a.key }
                 val inboxUnread = mine.filter { it.role == "inbox" }.sumOf { it.unread }
-                item(key = "h:" + a.key) { SectionHeader(a.username, Color(a.color), inboxUnread, a.key in open) { toggle(a.key) } }
+                item(key = "h:" + a.key, contentType = "head") { SectionHeader(a.username, Color(a.color), inboxUnread, a.key in open) { toggle(a.key) } }
                 if (a.key in open) {
                     val notes = mine.firstOrNull { isNotes(it) }
                     val ordered = tree(mine.filterNot { isNotes(it) })
-                    items(ordered, key = { "${a.key}:${it.first.id}" }) { (b, depth) ->
+                    items(ordered, key = { "${a.key}:${it.first.id}" }, contentType = { "box" }) { (b, depth) ->
                         val v = View.Box(a.key, b.id)
                         Box(itemMotion()) { BoxRow(
                             roleIcon(b.role), b.name, b.unread, depth, Color(a.color),
                             menu = BoxMenu(b.total, b.role == Role.TRASH.jmap || b.role == Role.JUNK.jmap, { vm.readAll(v) }, { vm.empty(v) }),
                         ) { vm.home(Screen.List(v)) } }
                     }
-                    if (notes != null) item(key = "n:" + a.key) {
+                    if (notes != null) item(key = "n:" + a.key, contentType = "box") {
                         Box(itemMotion()) { BoxRow(R.drawable.ic_notes, stringResource(R.string.notes), 0, 0, Color(a.color)) { vm.go(Screen.Notes(a.key)) } }
                     }
                 }
             }
-            item { Spacer(Modifier.height(12.dp)); Hairline() }
-            item { BoxRow(R.drawable.ic_settings, stringResource(R.string.settings), 0, 0, null) { vm.go(Screen.Settings) } }
-            item { Spacer(Modifier.height(bottomInset())) }
+            item(contentType = "line") { Spacer(Modifier.height(12.dp)); Hairline() }
+            item(contentType = "settings") { BoxRow(R.drawable.ic_settings, stringResource(R.string.settings), 0, 0, null) { vm.go(Screen.Settings) } }
+            item(contentType = "end") { Spacer(Modifier.height(bottomInset())) }
         }
         FastScroller(listState, scrollIndex)
         }

@@ -20,9 +20,12 @@ private val AVATAR_COLORS = longArrayOf(
     0xFF7A5230, 0xFF4E6E9E, 0xFF8C3F2B, 0xFF52794F, 0xFF6B4FA0, 0xFF3D7F91, 0xFFA05C7B, 0xFF5E6B2E,
 )
 
+private val NAME_MARKS = Regex("[\"'()<>\\[\\]]")
+private val NAME_GAPS = Regex("\\s+")
+
 /** First letter of the first and of the last name; without a name, the first two letters before the @. */
 fun initialsOf(name: String, email: String): String {
-    val words = name.replace(Regex("[\"'()<>\\[\\]]"), " ").trim().split(Regex("\\s+")).filter { w -> w.firstOrNull()?.isLetterOrDigit() == true }
+    val words = name.replace(NAME_MARKS, " ").trim().split(NAME_GAPS).filter { w -> w.firstOrNull()?.isLetterOrDigit() == true }
     return when {
         words.size >= 2 -> "${words.first().first()}${words.last().first()}"
         words.size == 1 -> words[0].take(2)

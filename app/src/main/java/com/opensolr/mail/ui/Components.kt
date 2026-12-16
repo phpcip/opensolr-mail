@@ -46,6 +46,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.text.KeyboardOptions
 import com.opensolr.mail.ui.theme.LocalPalette
 import java.text.SimpleDateFormat
@@ -327,8 +328,10 @@ private const val EM_OPEN = "\uE000"
 private const val EM_CLOSE = "\uE001"
 private val HTML_TAG = Regex("</?[A-Za-z][A-Za-z0-9-]*(\\s[^<>]*)?/?>")
 
-/** Every date the app shows: mm/dd/yyyy hh:mm:ss. */
-fun fmtDate(ms: Long): String = if (ms <= 0) "" else SimpleDateFormat("MM/dd/yyyy HH:mm:ss", Locale.US).format(Date(ms))
+private val DATE = ThreadLocal.withInitial { SimpleDateFormat("MM/dd/yyyy HH:mm:ss", Locale.US) }
+
+/** Every date the app shows: mm/dd/yyyy hh:mm:ss, in the zone the phone is in now. */
+fun fmtDate(ms: Long): String = if (ms <= 0) "" else DATE.get()!!.apply { timeZone = java.util.TimeZone.getDefault() }.format(Date(ms))
 
 fun fmtSize(bytes: Long): String = when {
     bytes >= 1_048_576 -> String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0)
@@ -673,6 +676,13 @@ fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> 
         titleContentColor = p.ink,
         textContentColor = p.muted,
     )
+}
+
+/** A stripe down the leading edge of a row. Drawn, not laid out: the row need not know its height before it is measured. */
+fun Modifier.sideStripe(color: Color, width: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
+    val w = width.roundToPx().toFloat()
+    val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 0f else size.width - w
+    drawRect(color, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Size(w, size.height))
 }
 
 /** The mark of an unread message: a filled accent dot. */

@@ -178,7 +178,7 @@ fun ContactsScreen(vm: AppViewModel) {
                 Text(stringResource(R.string.contacts_none), style = MaterialTheme.typography.bodyMedium, color = p.muted, modifier = Modifier.padding(24.dp))
             }
             LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = sides()) {
-                items(shape.items) { i ->
+                items(shape.items, contentType = { i -> shape.groupOf(i).let { g -> if (g >= 0 && shape.heads[g] == i) "head" else "card" } }) { i ->
                     val gi = shape.groupOf(i)
                     if (gi >= 0 && shape.heads[gi] == i) {
                         LetterHeader(g?.getOrNull(gi)?.first.orEmpty())
@@ -192,7 +192,7 @@ fun ContactsScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                item { Spacer(Modifier.height(bottomInset() + 8.dp)) }
+                item(contentType = "end") { Spacer(Modifier.height(bottomInset() + 8.dp)) }
             }
             FastScroller(listState, scrollIndex)
         }

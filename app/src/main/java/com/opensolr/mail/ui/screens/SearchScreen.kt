@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -100,6 +99,7 @@ import com.opensolr.mail.ui.highlighted
 import com.opensolr.mail.ui.FastScroller
 import com.opensolr.mail.ui.dragSelect
 import com.opensolr.mail.ui.itemMotion
+import com.opensolr.mail.ui.sideStripe
 import com.opensolr.mail.ui.theme.LocalPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -656,7 +656,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
             },
             onEnd = { dragBase = null },
         ), contentPadding = sides(), state = listState) {
-            if (hasAnswerCard) item(key = "ai") {
+            if (hasAnswerCard) item(key = "ai", contentType = "ai") {
                 // The answer shown belongs to the question typed now; another question offers a new one.
                 val mine = vm.aiQuestion == submitted
                 AnswerCard(if (mine) vm.aiText else null, mine && vm.aiRunning, if (mine) vm.aiRefs else emptyList(), onRef = { vm.openAnswerRef(view.context, it) }, onClose = { vm.stopAi() }) {
@@ -669,33 +669,33 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                     vm.askAi(submitted, top, res.highlights)
                 }
             }
-            error?.let { e -> item(key = "err") { Text(e, style = MaterialTheme.typography.bodyMedium, color = p.accent, modifier = Modifier.padding(16.dp)) } }
-            if (r != null && !loading && shownHits.isEmpty()) item(key = "empty") {
+            error?.let { e -> item(key = "err", contentType = "note") { Text(e, style = MaterialTheme.typography.bodyMedium, color = p.accent, modifier = Modifier.padding(16.dp)) } }
+            if (r != null && !loading && shownHits.isEmpty()) item(key = "empty", contentType = "note") {
                 Text(stringResource(R.string.empty_view), style = MaterialTheme.typography.bodyMedium, color = p.muted, modifier = Modifier.padding(24.dp))
             }
             if (groupBy.field == null && bestKeys != null) {
-                item(key = "g:best") { Box(itemMotion()) { GroupHeader(bestLabel, best.size.toLong(), !bestFolded) { vm.toggleFold("search_folds", BEST_KEY) } } }
-                if (!bestFolded) items(best, key = { "h:" + it.acc + ":" + it.emailId }) { h -> Box(itemMotion()) { ActionHit(h) } }
-                if (showSimilar) item(key = "g:similar") {
+                item(key = "g:best", contentType = "head") { Box(itemMotion()) { GroupHeader(bestLabel, best.size.toLong(), !bestFolded) { vm.toggleFold("search_folds", BEST_KEY) } } }
+                if (!bestFolded) items(best, key = { "h:" + it.acc + ":" + it.emailId }, contentType = ::hitType) { h -> Box(itemMotion()) { ActionHit(h) } }
+                if (showSimilar) item(key = "g:similar", contentType = "head") {
                     Box(itemMotion()) {
                         GroupHeader(similarLabel, similar.size.toLong(), !similarFolded) {
                             vm.setKeySet("search_open", if (similarFolded) openKeys + SIMILAR_KEY else openKeys - SIMILAR_KEY)
                         }
                     }
                 }
-                if (!similarFolded) items(similar, key = { "h:" + it.acc + ":" + it.emailId }) { h -> Box(itemMotion()) { ActionHit(h) } }
+                if (!similarFolded) items(similar, key = { "h:" + it.acc + ":" + it.emailId }, contentType = ::hitType) { h -> Box(itemMotion()) { ActionHit(h) } }
             } else if (groupBy.field == null) {
-                items(listed, key = { "h:" + it.acc + ":" + it.emailId }) { h -> Box(itemMotion()) { ActionHit(h) } }
+                items(listed, key = { "h:" + it.acc + ":" + it.emailId }, contentType = ::hitType) { h -> Box(itemMotion()) { ActionHit(h) } }
             } else {
                 shownGroups.forEach { g ->
                     val key = groupBy.name + ":" + g.value
                     val folded = vm.isFolded("search_folds", key)
-                    item(key = "g:$key") {
+                    item(key = "g:$key", contentType = "head") {
                         Box(itemMotion()) { GroupHeader(groupValueLabel(groupBy, g.value, accounts), g.total, !folded) { vm.toggleFold("search_folds", key) } }
                     }
                     if (!folded) {
-                        items(g.hits.filter { vm.hiddenThreads[keyOf(it)] != true && gone[keyOf(it)] != true }.distinctBy { it.acc + ":" + it.messageId.ifEmpty { it.emailId } }, key = { "gh:$key:" + it.acc + ":" + it.emailId }) { h -> Box(itemMotion()) { ActionHit(h) } }
-                        if (g.total > g.hits.size) item(key = "more:$key") {
+                        items(g.hits.filter { vm.hiddenThreads[keyOf(it)] != true && gone[keyOf(it)] != true }.distinctBy { it.acc + ":" + it.messageId.ifEmpty { it.emailId } }, key = { "gh:$key:" + it.acc + ":" + it.emailId }, contentType = ::hitType) { h -> Box(itemMotion()) { ActionHit(h) } }
+                        if (g.total > g.hits.size) item(key = "more:$key", contentType = "more") {
                             val morePress = com.opensolr.mail.ui.rememberPress()
                             Text(
                                 stringResource(R.string.show_all_n, String.format(Locale.US, "%,d", g.total)),
@@ -713,8 +713,8 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                     }
                 }
             }
-            if (loadingMore) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = p.accent, trackColor = p.hairline) }
-            item(key = "end") { Spacer(Modifier.height(bottomInset())) }
+            if (loadingMore) item(key = "loading", contentType = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = p.accent, trackColor = p.hairline) }
+            item(key = "end", contentType = "end") { Spacer(Modifier.height(bottomInset())) }
         }
         FastScroller(listState, scrollIndex, minItems = 10)
         }
@@ -1221,6 +1221,9 @@ private fun GroupHeader(label: String, total: Long, open: Boolean, onToggle: () 
     }
 }
 
+/** What a row is built of, for the list to fill one that left the screen with the next one: a conversation of several is a stack. */
+private fun hitType(h: MailSearch.Hit): String = if (h.threadCount < 2) "row" else "stack"
+
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun HitRow(vm: AppViewModel, h: MailSearch.Hit, folders: List<Pair<String, Color>>, multi: Boolean, color: Int?, selected: Boolean, onClick: () -> Unit) {
@@ -1230,13 +1233,15 @@ private fun HitRow(vm: AppViewModel, h: MailSearch.Hit, folders: List<Pair<Strin
     Column(Modifier.fillMaxWidth()) {
     // A conversation of several messages is drawn as a stack of cards.
     com.opensolr.mail.ui.StackCard(h.threadCount, if (selected) p.chip else if (h.flagged) p.flagFill else if (!h.seen) com.opensolr.mail.ui.unreadFill() else p.paper) {
+    // The sender is the blackest, boldest line, the subject second, the body lines last in plain muted text;
+    // unread adds an accent edge, a large dot and a darker semibold subject.
+    val edge = if (selected || !h.seen) 5.dp else 3.dp
     Row(
-        Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).combinedClickable(onClick = onClick),
+        Modifier.fillMaxWidth().sideStripe(if (selected) p.accent else if (multi && color != null) Color(color) else if (!h.seen) p.accent else Color.Transparent, edge)
+            .combinedClickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The sender is the blackest, boldest line, the subject second, the body lines last in plain muted text;
-        // unread adds an accent edge, a large dot and a darker semibold subject.
-        Box(Modifier.width(if (selected || !h.seen) 5.dp else 3.dp).fillMaxHeight().background(if (selected) p.accent else if (multi && color != null) Color(color) else if (!h.seen) p.accent else Color.Transparent))
+        Spacer(Modifier.width(edge))
         Spacer(Modifier.width(9.dp))
         if (selected) Box(Modifier.size(40.dp).background(p.accentFill, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.ic_check), null, tint = p.onAccentFill, modifier = Modifier.size(22.dp))
@@ -1265,7 +1270,7 @@ private fun HitRow(vm: AppViewModel, h: MailSearch.Hit, folders: List<Pair<Strin
                     )
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(highlighted(h.snippet), style = com.opensolr.mail.ui.listBodyStyle(), maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(remember(h.snippet) { highlighted(h.snippet) }, style = com.opensolr.mail.ui.listBodyStyle(), maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
         }
     }

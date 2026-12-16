@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,7 +51,6 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalView
@@ -78,6 +76,7 @@ import com.opensolr.mail.ui.fmtDate
 import com.opensolr.mail.ui.FastScroller
 import com.opensolr.mail.ui.dragSelect
 import com.opensolr.mail.ui.itemMotion
+import com.opensolr.mail.ui.sideStripe
 import com.opensolr.mail.ui.theme.LocalPalette
 
 @Composable
@@ -327,10 +326,10 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
                 onEnd = { dragBase = null },
             )) {
                 groups.forEach { g ->
-                if (g.key != "all") item(key = "g:" + g.key) {
+                if (g.key != "all") item(key = "g:" + g.key, contentType = "head") {
                     Box(itemMotion()) { ListGroupHeader(g.label, g.rows.size, !folded(g.key)) { toggleGroup(g.key) } }
                 }
-                if (!folded(g.key)) items(g.rows, key = { it.acc + ":" + it.threadId }) { r ->
+                if (!folded(g.key)) items(g.rows, key = { it.acc + ":" + it.threadId }, contentType = { if (it.count < 2) "row" else "stack" }) { r ->
                   Column(itemMotion()) {
                     SwipeRow(
                         key = r,
@@ -352,13 +351,13 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
                   }
                 }
                 }
-                if (loaded && rows.isEmpty() && pinned.isEmpty()) item {
+                if (loaded && rows.isEmpty() && pinned.isEmpty()) item(contentType = "empty") {
                     Text(
                         stringResource(if (vm.busy || vm.syncing) R.string.loading else R.string.empty_view), style = MaterialTheme.typography.bodyMedium,
                         color = p.muted, modifier = Modifier.fillMaxWidth().padding(32.dp),
                     )
                 }
-                item { Spacer(Modifier.height(bottomInset() + 8.dp)) }
+                item(contentType = "end") { Spacer(Modifier.height(bottomInset() + 8.dp)) }
             }
             FastScroller(listState, scrollIndex)
         }
@@ -503,12 +502,13 @@ private fun ThreadRowView(r: ThreadRow, stripe: Color?, selected: Boolean, lines
     val bg = if (selected) p.accent.copy(alpha = 0.16f).compositeOver(p.paper) else if (r.flagged) p.flagFill else if (r.unread) com.opensolr.mail.ui.unreadFill() else p.paper
     // A conversation of several messages is drawn as a stack of cards.
     com.opensolr.mail.ui.StackCard(r.count, bg) {
+    val edge = if (selected || r.unread) 5.dp else 3.dp
     Row(
-        Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+        Modifier.fillMaxWidth().sideStripe(if (selected) p.accentFill else stripe ?: if (r.unread) p.accent else Color.Transparent, edge)
             .combinedClickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(if (selected || r.unread) 5.dp else 3.dp).fillMaxHeight().background(if (selected) p.accentFill else stripe ?: if (r.unread) p.accent else Color.Transparent))
+        Spacer(Modifier.width(edge))
         Spacer(Modifier.width(if (selected) 7.dp else 9.dp))
         // A selected conversation trades its initials for a filled tick, so a selection reads at a glance.
         if (selected) {
@@ -603,8 +603,6 @@ private fun ListGroupHeader(label: String, count: Int, open: Boolean, onToggle: 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SwipeRow(key: Any, onDelete: () -> Unit, onFlag: () -> Unit, enabled: Boolean, content: @Composable () -> Unit) {
-    // A fresh swipe state whenever the row changes (a flag moves it to the pinned group), so it never lands half open.
-    androidx.compose.runtime.key(key) {
     val p = LocalPalette.current
     val view = LocalView.current
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -616,9 +614,11 @@ internal fun SwipeRow(key: Any, onDelete: () -> Unit, onFlag: () -> Unit, enable
     // springs back and does nothing.
     val dead = with(density) { 28.dp.toPx() }
     var widthPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    var raw by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    var stage by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val shown = remember { androidx.compose.animation.core.Animatable(0f) }
+    // A fresh swipe state whenever the row changes (a flag moves it to the pinned group), so it never lands half open;
+    // only the state is keyed, so the row itself is filled again and not built anew.
+    var raw by remember(key) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var stage by remember(key) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val shown = remember(key) { androidx.compose.animation.core.Animatable(0f) }
     fun shownOf(r: Float): Float = kotlin.math.sign(r) * (kotlin.math.abs(r) - dead).coerceAtLeast(0f)
     fun stageOf(x: Float): Int = when {
         widthPx <= 0f -> 0
@@ -628,10 +628,10 @@ internal fun SwipeRow(key: Any, onDelete: () -> Unit, onFlag: () -> Unit, enable
     }
     fun settle() { raw = 0f; stage = 0; scope.launch(com.opensolr.mail.ui.Guard) { shown.animateTo(0f, androidx.compose.animation.core.tween(180)) } }
     Box(
-        Modifier.fillMaxWidth().onSizeChanged { widthPx = it.width.toFloat() }.then(
-            if (!enabled) Modifier else Modifier.pointerInput(Unit) {
+        Modifier.fillMaxWidth().then(
+            if (!enabled) Modifier else Modifier.pointerInput(key) {
                 detectHorizontalDragGestures(
-                    onDragStart = { raw = 0f; stage = 0 },
+                    onDragStart = { widthPx = size.width.toFloat(); raw = 0f; stage = 0 },
                     onDragEnd = {
                         val x = shown.value
                         if (stageOf(x) == 2) { if (x < 0) deleteNow() else flagNow() }
@@ -670,6 +670,5 @@ internal fun SwipeRow(key: Any, onDelete: () -> Unit, onFlag: () -> Unit, enable
             }
         }
         Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToInt(), 0) }) { content() }
-    }
     }
 }
