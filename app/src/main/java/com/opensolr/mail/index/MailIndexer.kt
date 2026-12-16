@@ -601,6 +601,9 @@ class MailIndexer(private val context: Context) {
                                         presentDocs(solr, account, maybe, mids)
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
+                                    } catch (e: IndexMissingException) {
+                                        // the pass ends here and the index is looked up again before the next one
+                                        throw e
                                     } catch (e: Exception) {
                                         com.opensolr.mail.util.Diag.log("MailIndexer", "presence check failed", e)
                                         source.release(maybe)

@@ -31,7 +31,7 @@ class MailIndex(private val context: Context) {
 
     suspend fun ensure(): IndexConnection = lock.withLock {
         prefs.chosenIndex?.let { chosen ->
-            IndexConnection.fromJson(prefs.connectionJson)?.takeIf { it.indexName == chosen && verified == chosen }?.let { return@withLock it }
+            IndexConnection.fromJson(prefs.connectionJson)?.takeIf { it.indexName == chosen && (verified == chosen || verifiedLately(chosen)) }?.let { verified = chosen; return@withLock it }
         }
 
         val all = api.indexes()
@@ -61,13 +61,23 @@ class MailIndex(private val context: Context) {
         prefs.chosenIndex = name
         prefs.connectionJson = connection.toJson()
         verified = name
+        status.edit().putString(VERIFIED, stamp(name)).putLong(VERIFIED_AT, System.currentTimeMillis()).apply()
         connection
     }
 
     fun forget() {
         verified = null
+        status.edit().remove(VERIFIED).remove(VERIFIED_AT).apply()
         prefs.connectionJson = ""
     }
+
+    private val status get() = context.getSharedPreferences("index_status", Context.MODE_PRIVATE)
+
+    private fun stamp(name: String) = name + " " + com.opensolr.mail.BuildConfig.VERSION_CODE
+
+    /** Looked up and its configuration checked within the day by this version of the app, in whichever process; a request it refuses still says so. */
+    private fun verifiedLately(name: String): Boolean =
+        status.getString(VERIFIED, null) == stamp(name) && System.currentTimeMillis() - status.getLong(VERIFIED_AT, 0L) in 0 until DAY_MS
 
     /** Silent: the region the platform flags as nearest, else the first one the configuration runs on. */
     private suspend fun region(): String {
@@ -114,6 +124,10 @@ class MailIndex(private val context: Context) {
     companion object {
         const val CONFIG_ASSET = "opensolr-mail-conf.zip"
         const val CONFIG_VERSION = 4
+
+        private const val VERIFIED = "verified"
+        private const val VERIFIED_AT = "verified_at"
+        private const val DAY_MS = 86_400_000L
 
         private val lock = Mutex()
 
