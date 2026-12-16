@@ -172,7 +172,9 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     var loading by remember { mutableStateOf(false) }
     // A page that brought nothing (the rest hidden after a bulk action): no page after it is asked for until a new search.
     var pagesDone by remember { mutableStateOf(false) }
+    // Every row of a drag changes it: only the count, and the row whose tick changed, watch it.
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val selecting by remember { derivedStateOf { selectedKeys.isNotEmpty() } }
     // "Select all results": the whole result set as the index found it, nothing on it can be deselected; the action
     // runs on the server from the exact select, one request from here.
     var wholeSet by remember { mutableStateOf(false) }
@@ -432,8 +434,9 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     // runs on the server from the exact select, one request from here.
     var wholePick by remember { mutableStateOf(false) }
     var wholeAsk by remember { mutableStateOf<AppViewModel.FolderPick?>(null) }
-    val selectedRows = if (wholeSet || selectedKeys.isEmpty()) emptyList() else allHits.filter { keyOf(it) in selectedKeys }.map { rowOf(it) }
-    androidx.activity.compose.BackHandler(enabled = selectedKeys.isNotEmpty() || wholeSet) { selectedKeys = emptySet(); wholeSet = false; wholeResult = null }
+    val hitOf = remember(allHits) { allHits.associateBy { keyOf(it) } }
+    fun selectedRows() = if (wholeSet || selectedKeys.isEmpty()) emptyList() else allHits.filter { keyOf(it) in selectedKeys }.map { rowOf(it) }
+    androidx.activity.compose.BackHandler(enabled = selecting || wholeSet) { selectedKeys = emptySet(); wholeSet = false; wholeResult = null }
 
     @Composable
     fun ActionHit(h: MailSearch.Hit) {
@@ -449,13 +452,14 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
             key = row,
             onDelete = { if (vm.prefs.confirmSwipeDelete) confirmDelete = row else { gone[k] = true; vm.deleteWithUndo(row, viewOf(row)) { gone.remove(k) } } },
             onFlag = { val was = row.flagged; flagNow[k] = !was; vm.toggleFlagWithUndo(row) { flagNow[k] = was } },
-            enabled = selectedKeys.isEmpty() && !wholeSet && h.threadId.isNotEmpty(),
+            enabled = !selecting && !wholeSet && h.threadId.isNotEmpty(),
         ) {
+            val picked by remember(k) { derivedStateOf { k in selectedKeys } }
             HitRow(
-                vm, shown, folders, accounts.size > 1, accounts.firstOrNull { it.key == h.acc }?.color, selected = wholeSet || k in selectedKeys,
+                vm, shown, folders, accounts.size > 1, accounts.firstOrNull { it.key == h.acc }?.color, selected = wholeSet || picked,
                 onClick = {
                     if (wholeSet) Haptics.tick(view, false)
-                    else if (selectedKeys.isNotEmpty()) { Haptics.toggle(view, k !in selectedKeys); selectedKeys = if (k in selectedKeys) selectedKeys - k else selectedKeys + k }
+                    else if (selecting) { Haptics.toggle(view, k !in selectedKeys); selectedKeys = if (k in selectedKeys) selectedKeys - k else selectedKeys + k }
                     else if (h.threadId.isNotEmpty()) { seenNow[k] = true; vm.go(Screen.Thread(h.acc, h.threadId)) }
                 },
             )
@@ -463,7 +467,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        if (selectedKeys.isNotEmpty()) com.opensolr.mail.ui.SelectionBar(selectedKeys.size, onClear = { selectedKeys = emptySet() }, line = false)
+        Alone { if (selecting) com.opensolr.mail.ui.SelectionBar(selectedKeys.size, onClear = { selectedKeys = emptySet() }, line = false)
         else Row(Modifier.fillMaxWidth().background(p.band).padding(horizontal = 6.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_back, { vm.back() })
             SearchField(
@@ -481,7 +485,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
             )
             // With the Opensolr tools row, help sits there; the classic Fastmail search keeps it here.
             if (fastmail) IconBtn(R.drawable.ic_help, { showOperators = true }, tint = p.muted, contentDescription = stringResource(R.string.cd_search_help))
-        }
+        } }
         Hairline()
         Autocomplete(
             vm, query, boxFocused, fastmail, submitted,
@@ -777,42 +781,51 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                 containerColor = p.paper, titleContentColor = p.ink, textContentColor = p.ink,
             )
         }
-        if (selectedRows.isNotEmpty()) {
-            val anyUnread = selectedRows.any { it.unread }
-            val anyUnflagged = selectedRows.any { !it.flagged }
-            fun each(block: suspend (String, List<String>) -> Unit) {
-                val rows = selectedRows
+        val acting by remember(hitOf) { derivedStateOf { !wholeSet && selectedKeys.any { it in hitOf } } }
+        Alone { if (acting) {
+            // Plain values: an action runs on after the selection is cleared, with what they were when it was asked for.
+            val anyUnread = remember(hitOf) { derivedStateOf { selectedKeys.any { k -> hitOf[k]?.let { !seenOf(it) } == true } } }.value
+            val anyUnflagged = remember(hitOf) { derivedStateOf { selectedKeys.any { k -> hitOf[k]?.let { !flaggedOf(it) } == true } } }.value
+            val anyOutOfJunk = remember(hitOf) { derivedStateOf { selectedKeys.any { k -> k in hitOf && binOf[k] != "junk" } } }.value
+            // The one bin everything selected lies in; empty when it lies in none, null when not all in the same place.
+            val oneBin = remember(hitOf) { derivedStateOf {
+                val here = selectedKeys.asSequence().filter { it in hitOf }.map { binOf[it].orEmpty() }
+                here.firstOrNull()?.takeIf { first -> here.all { it == first } }
+            } }.value
+            fun each(rows: List<com.opensolr.mail.data.ThreadRow>, block: suspend (String, List<String>) -> Unit) {
                 vm.blocking = context.getString(R.string.whole_working)
                 vm.viewModelScopeLaunch { try { vm.holdThreads(rows); rows.groupBy { it.acc }.forEach { (acc, rs) -> block(acc, vm.threadIds(acc, rs)) } } finally { vm.blocking = null } }
             }
             SelectionBar(
-                count = selectedRows.size, inBins = selectedRows.count { binOf[it.acc + ":" + it.threadId] != null }, flagging = anyUnflagged,
-                onRead = { selectedRows.forEach { seenNow[it.acc + ":" + it.threadId] = anyUnread }; each { acc, ids -> vm.setSeen(acc, ids, anyUnread) }; selectedKeys = emptySet() },
+                count = { selectedRows().size }, inBins = { selectedRows().count { binOf[it.acc + ":" + it.threadId] != null } }, flagging = anyUnflagged,
+                onRead = { val rows = selectedRows(); rows.forEach { seenNow[it.acc + ":" + it.threadId] = anyUnread }; each(rows) { acc, ids -> vm.setSeen(acc, ids, anyUnread) }; selectedKeys = emptySet() },
                 readIcon = if (anyUnread) R.drawable.ic_check else R.drawable.ic_unread,
                 readLabel = if (anyUnread) R.string.tool_read else R.string.tool_unread,
-                onFlag = { selectedRows.forEach { flagNow[it.acc + ":" + it.threadId] = anyUnflagged }; each { acc, ids -> vm.setFlagged(acc, ids, anyUnflagged) }; selectedKeys = emptySet() },
-                onArchive = { gone.putAll(selectedRows.associate { (it.acc + ":" + it.threadId) to true }); each { acc, ids -> vm.archive(acc, ids) }; selectedKeys = emptySet() },
+                onFlag = { val rows = selectedRows(); rows.forEach { flagNow[it.acc + ":" + it.threadId] = anyUnflagged }; each(rows) { acc, ids -> vm.setFlagged(acc, ids, anyUnflagged) }; selectedKeys = emptySet() },
+                onArchive = { val rows = selectedRows(); gone.putAll(rows.associate { (it.acc + ":" + it.threadId) to true }); each(rows) { acc, ids -> vm.archive(acc, ids) }; selectedKeys = emptySet() },
                 onDelete = {
                     // What is already in Trash stays where it is; only when everything selected is in a bin is it deleted for good.
-                    val rows = selectedRows.filter { binOf[it.acc + ":" + it.threadId] != "trash" }.ifEmpty { selectedRows }
+                    val picked = selectedRows()
+                    val rows = picked.filter { binOf[it.acc + ":" + it.threadId] != "trash" }.ifEmpty { picked }
                     gone.putAll(rows.associate { (it.acc + ":" + it.threadId) to true })
                     vm.blocking = context.getString(R.string.whole_working)
                     vm.viewModelScopeLaunch { try { vm.deleteMany(rows, ::viewOf) } finally { vm.blocking = null } }
                     selectedKeys = emptySet()
                 },
                 // Forwarding is for a few conversations, never a whole result set.
-                onForward = { if (selectedRows.size > FORWARD_MAX) vm.message = context.getString(R.string.forward_limit, FORWARD_MAX) else { vm.forwardSelected(selectedRows); selectedKeys = emptySet() } },
+                onForward = { val rows = selectedRows(); if (rows.size > FORWARD_MAX) vm.message = context.getString(R.string.forward_limit, FORWARD_MAX) else { vm.forwardSelected(rows); selectedKeys = emptySet() } },
                 // What is already in Junk stays; the rest is reported.
-                onJunk = selectedRows.filter { binOf[it.acc + ":" + it.threadId] != "junk" }.takeIf { it.isNotEmpty() }?.let { rows -> ({
+                onJunk = if (anyOutOfJunk) ({
+                    val rows = selectedRows().filter { binOf[it.acc + ":" + it.threadId] != "junk" }
                     gone.putAll(rows.associate { (it.acc + ":" + it.threadId) to true })
                     vm.reportJunkRows(rows); selectedKeys = emptySet()
-                }) },
+                }) else null,
                 // Results that all lie in Trash, or all in Junk, can go back to the Inbox, as from those folders.
-                restoreLabel = selectedRows.map { binOf[it.acc + ":" + it.threadId].orEmpty() }.distinct().singleOrNull()?.let {
+                restoreLabel = oneBin?.let {
                     when (it) { "junk" -> R.string.not_junk; "trash" -> R.string.move_to_inbox; else -> null }
                 },
                 onRestore = {
-                    val rows = selectedRows
+                    val rows = selectedRows()
                     val notJunk = rows.all { binOf[it.acc + ":" + it.threadId] == "junk" }
                     vm.blocking = context.getString(R.string.whole_working)
                     vm.viewModelScopeLaunch { try { vm.holdThreads(rows); rows.groupBy { it.acc }.forEach { (acc, rs) -> vm.restoreToInbox(acc, vm.threadIds(acc, rs, ::viewOf), notJunk) } } finally { vm.blocking = null } }
@@ -820,7 +833,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                     selectedKeys = emptySet()
                 },
             )
-        }
+        } }
     }
     confirmDelete?.let { row ->
         androidx.compose.material3.AlertDialog(

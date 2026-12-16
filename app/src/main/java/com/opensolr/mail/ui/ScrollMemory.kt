@@ -70,11 +70,12 @@ fun rememberListMemory(key: String, ready: Boolean, load: () -> Pair<Int, Int>, 
     rememberListMemory(key, ready, load, { null }, { save(it.firstVisibleItemIndex, it.firstVisibleItemScrollOffset) })
 
 /** [find] says, once the rows are there, where the saved place is now; null leaves it where [load] said. */
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun rememberListMemory(key: String, ready: Boolean, load: () -> Pair<Int, Int>, find: () -> Pair<Int, Int>?, save: (LazyListState) -> Unit): LazyListState {
     val saved = remember(key) { load() }
-    val state = remember(key) { LazyListState(saved.first, saved.second) }
+    val ahead = rememberRowAhead(key)
+    val state = remember(key) { LazyListState(saved.first, saved.second, ahead) }
     // Restored once the rows are there, top included: a list that fills in later otherwise stays on
     // the row it showed while empty and opens half way down.
     var restored by remember(key) { mutableStateOf(false) }

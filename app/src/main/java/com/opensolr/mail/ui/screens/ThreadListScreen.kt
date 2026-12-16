@@ -125,6 +125,7 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
     var olderFails by remember(view) { mutableIntStateOf(0) }
     val listLife = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     // The selection holds conversation keys, so a sync that rebuilds the rows keeps it.
+    // Every row of a drag changes it: only the count, and the row whose tick changed, watch it.
     var selectedKeys by remember(view) { mutableStateOf<Set<String>>(emptySet()) }
     val scrollKey = when (view) {
         is View.Unified -> "u_" + view.role.jmap
@@ -159,7 +160,8 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
     }
 
     val byKey = remember(groups) { groups.flatMap { it.rows }.associateBy { it.acc + ":" + it.threadId } }
-    val selected = remember(selectedKeys, byKey) { selectedKeys.mapNotNullTo(LinkedHashSet()) { byKey[it] } }
+    val selecting by remember(view, byKey) { derivedStateOf { selectedKeys.any { it in byKey } } }
+    fun selectedRows(): Set<ThreadRow> = selectedKeys.mapNotNullTo(LinkedHashSet()) { byKey[it] }
 
     // The pinned Flagged section starts folded and remembers being opened, apart from the day groups.
     val pinName = "pinopen_" + scrollKey
@@ -270,13 +272,15 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
 
     // Back clears a selection first; from any other list it returns to All Inboxes; only from All Inboxes it leaves the app.
     val inbox = com.opensolr.mail.data.View.Unified(com.opensolr.mail.data.Role.INBOX)
-    androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty() || (vm.stack.size <= 1 && view != inbox)) {
-        if (selected.isNotEmpty()) selectedKeys = emptySet() else vm.home(Screen.List(inbox))
+    androidx.activity.compose.BackHandler(enabled = selecting || (vm.stack.size <= 1 && view != inbox)) {
+        if (selecting) selectedKeys = emptySet() else vm.home(Screen.List(inbox))
     }
 
     Column(Modifier.fillMaxSize()) {
-        if (selected.isEmpty()) TopBar(viewTitle(vm, view), onBack = { vm.go(Screen.Mailboxes) })
-        else SelectionBar(selected.size, onClear = { selectedKeys = emptySet() })
+        Alone {
+            if (!selecting) TopBar(viewTitle(vm, view), onBack = { vm.go(Screen.Mailboxes) })
+            else SelectionBar(selectedKeys.count { it in byKey }, onClear = { selectedKeys = emptySet() })
+        }
         // The tools on a row of their own, as on the search screen, so the title keeps the top row.
         Row(
             Modifier.fillMaxWidth().background(p.toolFill).readable().padding(horizontal = 10.dp, vertical = 6.dp),
@@ -351,13 +355,14 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
                             if (!r.flagged) flaggedHere += k
                             vm.toggleFlagWithUndo(r) { if (r.flagged) flaggedHere += k else flaggedHere -= k }
                         },
-                        enabled = selected.isEmpty(),
+                        enabled = !selecting,
                     ) {
+                        val picked by remember(view, r.acc, r.threadId) { val k = r.acc + ":" + r.threadId; derivedStateOf { k in selectedKeys } }
                         ThreadRowView(
-                            r, stripe = if (multi) colors[r.acc] else null, selected = (r.acc + ":" + r.threadId) in selectedKeys, lines = previewLines,
+                            r, stripe = if (multi) colors[r.acc] else null, selected = picked, lines = previewLines,
                             onClick = {
                                 val rk = r.acc + ":" + r.threadId
-                                if (selected.isNotEmpty()) { Haptics.toggle(view0, rk !in selectedKeys); selectedKeys = if (rk in selectedKeys) selectedKeys - rk else selectedKeys + rk }
+                                if (selecting) { Haptics.toggle(view0, rk !in selectedKeys); selectedKeys = if (rk in selectedKeys) selectedKeys - rk else selectedKeys + rk }
                                 else if (draftsView) vm.editDraft(r.acc, r.latestId)
                                 else vm.go(Screen.Thread(r.acc, r.threadId))
                             },
@@ -393,33 +398,34 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
                 containerColor = p.paper, titleContentColor = p.ink, textContentColor = p.muted,
             )
         }
-        if (selected.isNotEmpty()) {
+        Alone { if (selecting) {
             // Which bin this view is: Trash and Junk offer the way back to the Inbox.
             val binRole = when (view) {
                 is View.Unified -> view.role.jmap.takeIf { it == "trash" || it == "junk" }
                 is View.Box -> vm.db.mailbox(view.acc, view.mailboxId)?.role?.takeIf { it == "trash" || it == "junk" }
                 View.Flagged -> null
             }
-            val anyUnread = selected.any { it.unread }
-            val anyUnflagged = selected.any { !it.flagged }
+            // Plain values: an action runs on after the selection is cleared, with what they were when it was asked for.
+            val anyUnread = remember(view, byKey) { derivedStateOf { selectedKeys.any { byKey[it]?.unread == true } } }.value
+            val anyUnflagged = remember(view, byKey) { derivedStateOf { selectedKeys.any { byKey[it]?.flagged == false } } }.value
             SelectionBar(
-                count = selected.size, inBins = if (binRole != null) selected.size else 0, flagging = anyUnflagged,
-                onRead = { run(vm, selected, null) { acc, ids -> vm.setSeen(acc, ids, anyUnread) }; selectedKeys = emptySet() },
+                count = { selectedRows().size }, inBins = { if (binRole != null) selectedRows().size else 0 }, flagging = anyUnflagged,
+                onRead = { run(vm, selectedRows(), null) { acc, ids -> vm.setSeen(acc, ids, anyUnread) }; selectedKeys = emptySet() },
                 readIcon = if (anyUnread) R.drawable.ic_check else R.drawable.ic_unread,
                 readLabel = if (anyUnread) R.string.tool_read else R.string.tool_unread,
                 onFlag = {
-                    if (anyUnflagged) flaggedHere += selected.map { it.acc + ":" + it.threadId }
-                    run(vm, selected, view) { acc, ids -> vm.setFlagged(acc, ids, anyUnflagged) }; selectedKeys = emptySet()
+                    if (anyUnflagged) flaggedHere += selectedRows().map { it.acc + ":" + it.threadId }
+                    run(vm, selectedRows(), view) { acc, ids -> vm.setFlagged(acc, ids, anyUnflagged) }; selectedKeys = emptySet()
                 },
-                onArchive = { run(vm, selected, view) { acc, ids -> vm.archive(acc, ids) }; selectedKeys = emptySet() },
+                onArchive = { run(vm, selectedRows(), view) { acc, ids -> vm.archive(acc, ids) }; selectedKeys = emptySet() },
                 onDelete = {
-                    val rows = selected.toList()
+                    val rows = selectedRows().toList()
                     vm.blocking = vm.text(R.string.whole_working)
                     vm.viewModelScopeLaunch { try { vm.deleteMany(rows) { view } } finally { vm.blocking = null } }
                     selectedKeys = emptySet()
                 },
-                onForward = { vm.forwardSelected(selected.toList()); selectedKeys = emptySet() },
-                onJunk = if (binRole == null) ({ vm.reportJunkRows(selected.toList()); selectedKeys = emptySet() }) else null,
+                onForward = { vm.forwardSelected(selectedRows().toList()); selectedKeys = emptySet() },
+                onJunk = if (binRole == null) ({ vm.reportJunkRows(selectedRows().toList()); selectedKeys = emptySet() }) else null,
                 restoreLabel = when (binRole) {
                     "junk" -> R.string.not_junk
                     "trash" -> R.string.move_to_inbox
@@ -427,13 +433,17 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
                 },
                 onRestore = {
                     val notJunk = binRole == "junk"
-                    run(vm, selected, view) { acc, ids -> vm.restoreToInbox(acc, ids, notJunk) }
+                    run(vm, selectedRows(), view) { acc, ids -> vm.restoreToInbox(acc, ids, notJunk) }
                     selectedKeys = emptySet()
                 },
             )
-        }
+        } }
     }
 }
+
+/** A part of the screen of its own: what it reads, when it changes, draws this part again and nothing around it. */
+@Composable
+internal fun Alone(content: @Composable () -> Unit) = content()
 
 /** Applies an action to every message of the selected conversations, grouped per account. */
 private fun run(vm: AppViewModel, rows: Set<ThreadRow>, view: View?, action: (String, List<String>) -> Unit) {
@@ -452,21 +462,22 @@ private data class Ask(val title: String, val text: String, val label: String, v
 /**
  * The actions on the selected conversations. Every action that changes mail asks first and says what it
  * will do, for one conversation or many; [inBins] is how many of them lie in Trash or Spam, where a delete is for good.
+ * Both are counted when an action is tapped, not for every row a drag goes over.
  */
 @Composable
-internal fun SelectionBar(count: Int, inBins: Int, onRead: () -> Unit, readIcon: Int, readLabel: Int, flagging: Boolean, onFlag: () -> Unit, onArchive: () -> Unit, onDelete: () -> Unit, onForward: () -> Unit, restoreLabel: Int?, onRestore: () -> Unit, onJunk: (() -> Unit)? = null) {
+internal fun SelectionBar(count: () -> Int, inBins: () -> Int, onRead: () -> Unit, readIcon: Int, readLabel: Int, flagging: Boolean, onFlag: () -> Unit, onArchive: () -> Unit, onDelete: () -> Unit, onForward: () -> Unit, restoreLabel: Int?, onRestore: () -> Unit, onJunk: (() -> Unit)? = null) {
     val p = LocalPalette.current
     val view = LocalView.current
     var ask by remember { mutableStateOf<Ask?>(null) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val one = count == 1
     // [many] and [single] are the title and text for several conversations and for one.
     fun confirm(many: Pair<Int, Int>, single: Pair<Int, Int>, label: String, action: () -> Unit) {
-        ask = if (one) Ask(ctx.getString(single.first), ctx.getString(single.second), label, action)
-        else Ask(ctx.getString(many.first, count), ctx.getString(many.second), label, action)
+        val n = count()
+        ask = if (n == 1) Ask(ctx.getString(single.first), ctx.getString(single.second), label, action)
+        else Ask(ctx.getString(many.first, n), ctx.getString(many.second), label, action)
     }
-    val deleteMany = R.string.bulk_delete_title to when { inBins == 0 -> R.string.bulk_delete_text; inBins >= count -> R.string.bulk_delete_forever_text; else -> R.string.bulk_delete_mixed_text }
-    val deleteOne = R.string.one_delete_title to if (inBins > 0) R.string.one_delete_forever_text else R.string.one_delete_text
+    fun deleteMany() = R.string.bulk_delete_title to when { inBins() == 0 -> R.string.bulk_delete_text; inBins() >= count() -> R.string.bulk_delete_forever_text; else -> R.string.bulk_delete_mixed_text }
+    fun deleteOne() = R.string.one_delete_title to if (inBins() > 0) R.string.one_delete_forever_text else R.string.one_delete_text
     val reading = readLabel == R.string.tool_read
     val notJunk = restoreLabel == R.string.not_junk
     val readName = stringResource(readLabel)
@@ -494,7 +505,7 @@ internal fun SelectionBar(count: Int, inBins: Int, onRead: () -> Unit, readIcon:
                 com.opensolr.mail.ui.Tool(R.drawable.ic_forward, stringResource(R.string.tool_forward), onClick = onForward),
                 com.opensolr.mail.ui.Tool(R.drawable.ic_archive, archiveName, strong = true, onClick = { confirm(R.string.bulk_archive_title to R.string.bulk_archive_text, R.string.one_archive_title to R.string.one_archive_text, archiveName, onArchive) }),
                 onJunk?.let { junk -> com.opensolr.mail.ui.Tool(R.drawable.ic_junk, junkName, strong = true, onClick = { confirm(R.string.bulk_junk_title to R.string.bulk_junk_text, R.string.one_junk_title to R.string.one_junk_text, junkName, junk) }) },
-                com.opensolr.mail.ui.Tool(R.drawable.ic_delete, deleteName, strong = true, onClick = { confirm(deleteMany, deleteOne, deleteName, onDelete) }),
+                com.opensolr.mail.ui.Tool(R.drawable.ic_delete, deleteName, strong = true, onClick = { confirm(deleteMany(), deleteOne(), deleteName, onDelete) }),
             ),
             Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = bottomInset() + 10.dp),
         )
