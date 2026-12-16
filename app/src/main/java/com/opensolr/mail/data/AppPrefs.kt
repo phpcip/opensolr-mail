@@ -229,8 +229,11 @@ class AppPrefs(context: Context) {
         return from.getInt("scroll_i_$key", 0) to from.getInt("scroll_o_$key", 0)
     }
 
-    fun saveScroll(key: String, index: Int, offset: Int) {
-        places.edit().putInt("scroll_i_$key", index).putInt("scroll_o_$key", offset).apply()
+    /** The rows that were on screen when a list was left, as [com.opensolr.mail.ui.RowsSeen] writes them; empty for none. */
+    fun rowsOf(key: String): String = places.getString("scroll_r_$key", "") ?: ""
+
+    fun saveScroll(key: String, index: Int, offset: Int, rows: String = "") {
+        places.edit().putInt("scroll_i_$key", index).putInt("scroll_o_$key", offset).putString("scroll_r_$key", rows).apply()
         if (sp.contains("scroll_i_$key")) sp.edit().remove("scroll_i_$key").remove("scroll_o_$key").apply()
     }
 

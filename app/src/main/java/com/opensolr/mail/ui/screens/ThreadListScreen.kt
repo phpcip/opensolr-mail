@@ -131,7 +131,6 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
         is View.Box -> "b_" + view.acc + "_" + view.mailboxId
         View.Flagged -> "flagged"
     }
-    val listState = com.opensolr.mail.ui.rememberListMemory(vm.prefs, scrollKey, loaded && rows.isNotEmpty())
     val colors = accounts.associate { it.key to Color(it.color) }
     val multi = accounts.size > 1
     // A tap in Drafts goes on writing; everywhere else it opens the conversation.
@@ -171,6 +170,16 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
         else -> vm.isFolded(foldName, key)
     }
     fun toggleGroup(key: String) = if (key == "pinned") vm.toggleKey(pinName, "open") else vm.toggleFold(foldName, key)
+
+    val listState = com.opensolr.mail.ui.rememberListMemory(vm.prefs, scrollKey, loaded && rows.isNotEmpty()) {
+        // The keys of the list below, in its order.
+        HashMap<String, Int>().apply {
+            groups.forEach { g ->
+                if (g.key != "all") put("g:" + g.key, size)
+                if (!folded(g.key)) g.rows.forEach { put(it.acc + ":" + it.threadId, size) }
+            }
+        }
+    }
 
     val folds = vm.keySet(foldName)
     val scrollIndex = remember(groups, grouping, folds, pinOpen, loaded) {
