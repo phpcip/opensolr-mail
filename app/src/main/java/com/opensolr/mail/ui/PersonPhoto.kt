@@ -43,7 +43,22 @@ fun PersonPhoto(photo: String?, name: String, email: String, size: Dp = 34.dp) {
 
 private class Found(val bitmap: ImageBitmap?)
 
-private val memory = LruCache<String, Found>(400)
+/** Pictures by their size in KB: 400 of them at the size they are asked for. */
+private val memory = object : LruCache<String, Found>(400 * SIDE * SIDE * 4 / 1024) {
+    override fun sizeOf(key: String, value: Found): Int = 1 + (value.bitmap?.let { it.width * it.height * 4 / 1024 } ?: 0)
+}
+
+/** The least a picture's shorter side is decoded to, in pixels: what the largest circle on a screen takes. */
+private const val SIDE = 160
+
+/** A card may hold a picture as large as a camera made it: decoded only as large as it is shown. */
+private fun decodeSmall(bytes: ByteArray): android.graphics.Bitmap? {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+    var sample = 1
+    while (minOf(o.outWidth, o.outHeight) / (sample * 2) >= SIDE) sample *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+}
 
 private fun keyOf(photo: String?, email: String) = photo ?: ("g:" + email.trim().lowercase())
 
@@ -54,7 +69,7 @@ private fun load(context: Context, photo: String?, email: String): ImageBitmap? 
         photo == null -> null
         photo.startsWith("fm:") -> runCatching {
             val (acc, href) = photo.removePrefix("fm:").split('\u0001', limit = 2)
-            MailDb.get(context).fmPhoto(acc, href)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+            MailDb.get(context).fmPhoto(acc, href)?.let { decodeSmall(it) }
         }.getOrNull()
         else -> runCatching { context.contentResolver.openInputStream(Uri.parse(photo))?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
     }

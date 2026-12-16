@@ -86,9 +86,11 @@ fun ContactsScreen(vm: AppViewModel) {
         rebuilding = true
         try {
             if (runCatching { book.refreshPeople() }.getOrDefault(false)) version++
-            if (runCatching { com.opensolr.mail.dav.ContactsSync.refresh(context) }.getOrDefault(false)) {
-                if (runCatching { book.refreshPeople(force = true) }.getOrDefault(false)) version++
-            }
+            // The books are looked at without bringing anything most times: only one that was stored rebuilds the list once more.
+            val db = MailDb.get(context)
+            val books = db.fmStamp
+            runCatching { com.opensolr.mail.dav.ContactsSync.refresh(context) }
+            if (db.fmStamp != books && runCatching { book.refreshPeople(force = true) }.getOrDefault(false)) version++
         } finally {
             rebuilding = false
         }
