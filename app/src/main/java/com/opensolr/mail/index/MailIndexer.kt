@@ -853,7 +853,8 @@ class MailIndexer(private val context: Context) {
      */
     private suspend fun setFolderAndFlags(solr: SolrClient, account: MailAccount, ids: List<String>) {
         val boxes = db.mailboxes(account.key).associateBy { it.id }
-        val missing = ids.filterNot { it in db.heldIds(account.key, ids) }
+        val held = db.heldIds(account.key, ids)
+        val missing = ids.filterNot { it in held }
         val fetched = if (missing.isEmpty()) emptyList() else MailSync(context).getHeaders(Jmap(context, account), missing)
         if (fetched.isNotEmpty()) db.upsertMessages(fetched)
         // Read and written under the lock: nothing written from an older reading lands after this.
