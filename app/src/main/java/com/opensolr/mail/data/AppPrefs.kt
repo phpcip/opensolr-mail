@@ -83,7 +83,11 @@ class AppPrefs(context: Context) {
 
     /** The plan and its usage as last read from Opensolr; null before the first read. */
     var limits: AccountLimits?
-        get() = sp.getString(K_LIMITS, null)?.let { runCatching { AccountLimits.fromJson(org.json.JSONObject(it)) }.getOrNull() }
+        get() {
+            val raw = sp.getString(K_LIMITS, null) ?: return null
+            plan?.takeIf { it.first == raw }?.let { return it.second }
+            return runCatching { AccountLimits.fromJson(org.json.JSONObject(raw)) }.getOrNull()?.also { plan = raw to it }
+        }
         set(v) = sp.edit().putString(K_LIMITS, v?.toJson()).apply()
 
     /** Indexing stopped by hand: nothing indexes until Index now or a reindex. */
@@ -258,6 +262,10 @@ class AppPrefs(context: Context) {
 
         @Volatile
         private var opened: Pair<String, String>? = null
+
+        /** The plan as last read out of its stored text: the screens ask for it each time they are drawn. */
+        @Volatile
+        private var plan: Pair<String, AccountLimits>? = null
 
         fun randomHex(bytes: Int): String {
             val b = ByteArray(bytes).also { random.nextBytes(it) }

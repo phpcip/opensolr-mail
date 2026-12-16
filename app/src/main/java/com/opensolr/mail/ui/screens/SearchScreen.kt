@@ -151,7 +151,8 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     val scope = rememberCoroutineScope()
     val accounts by vm.store.accounts.collectAsState()
     val snap = remember { vm.searchSnapshot as? SearchSnapshot }
-    var query by rememberSaveable { mutableStateOf(snap?.query ?: vm.searchQuery) }
+    // Read only by the box and its suggestions: a key typed composes those two, never the screen with its results.
+    val query = rememberSaveable { mutableStateOf(snap?.query ?: vm.searchQuery) }
     // What was last searched: typing changes nothing until Search on the keyboard, so no half word is ever searched or embedded.
     var submitted by rememberSaveable { mutableStateOf(snap?.query ?: vm.searchQuery) }
     var filters by remember { mutableStateOf(snap?.filters ?: vm.searchFilters) }
@@ -240,15 +241,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     }
 
     LaunchedEffect(Unit) { if (openSheet == null && snap == null) focus.requestFocus() }
-    // Autocomplete: while the box holds words not yet searched, people and mails that match them, a moment after the last key.
-    var boxFocused by remember { mutableStateOf(false) }
-    var suggestions by remember { mutableStateOf<MailSearch.Suggestions?>(null) }
-    LaunchedEffect(query, boxFocused, fastmail, submitted) {
-        val typed = query.trim()
-        if (fastmail || !boxFocused || typed.length < 2 || typed == submitted) { suggestions = null; return@LaunchedEffect }
-        kotlinx.coroutines.delay(SUGGEST_DEBOUNCE_MS)
-        suggestions = runCatching { vm.search.suggest(typed) }.getOrNull()
-    }
+    val boxFocused = remember { mutableStateOf(false) }
     // Another question stops the answer to the previous one at once.
     LaunchedEffect(submitted) { if (vm.aiQuestion != null && vm.aiQuestion != submitted) vm.stopAi() }
     LaunchedEffect(submitted, filters) {
@@ -271,7 +264,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     }
 
     val r = result
-    r?.let { knownNames = knownNames + it.names }
+    remember(r) { r?.let { knownNames = knownNames + it.names } }
     // Later pages can bring more matches from a conversation already listed: it stays one line.
     // One line per conversation, and one per mail in each account: every account keeps its own line (Sent in one, Inbox in the other).
     val shownHits = remember(r, extraHits) {
@@ -279,7 +272,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
             .distinctBy { it.acc + ":" + it.messageId.ifEmpty { it.emailId } }
     }
     // A group comes once even if a later page repeats it: two items with one key would close the app.
-    val shownGroups = ((r?.groups.orEmpty()) + extraGroups).distinctBy { it.value }
+    val shownGroups = remember(r, extraGroups) { ((r?.groups.orEmpty()) + extraGroups).distinctBy { it.value } }
     // Best matches / Also similar, as in Opensolr Photos: the cut is made once, on the first page, where the
     // score falls the most below the share of the best one; every later page is Also similar. A first page
     // with no such fall (scores close together) is all Best matches: the grouping is always there.
@@ -401,6 +394,8 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     var heldFolders by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
     // The role of each folder by account and name, for its colour: a folder named by the index is found here too.
     var folderRoles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    // The names of the role folders the filters always offer.
+    var roleFolders by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(shownHits, shownGroups, dbVersion) { com.opensolr.mail.ui.guarded {
             val hits = shownHits + shownGroups.flatMap { it.hits }
             held = withContext(Dispatchers.IO) {
@@ -408,9 +403,9 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                     vm.db.threadStates(acc, hs.map { it.threadId }).map { (t, st) -> "$acc:$t" to st }
                 }.toMap()
             }
-            folderRoles = withContext(Dispatchers.IO) {
-                vm.db.mailboxes().filter { it.role != null }.associate { it.acc + ":" + it.name to it.role!! }
-            }
+            val boxes = withContext(Dispatchers.IO) { vm.db.mailboxes().filter { it.role != null } }
+            folderRoles = boxes.associate { it.acc + ":" + it.name to it.role!! }
+            roleFolders = boxes.filter { it.role != "drafts" }.map { it.name }.distinct()
             heldFolders = withContext(Dispatchers.IO) {
                 hits.filter { it.emailId.isNotEmpty() }.groupBy { it.acc }.flatMap { (acc, hs) ->
                     vm.db.folderNamesOf(acc, hs.map { it.emailId }).map { (m, names) -> "$acc:$m" to names }
@@ -419,7 +414,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
         }
     }
     // Folders and accounts wear the same colour in the filters and their pills as on the results.
-    val roleByName = folderRoles.entries.associate { it.key.substringAfter(':') to it.value }
+    val roleByName = remember(folderRoles) { folderRoles.entries.associate { it.key.substringAfter(':') to it.value } }
     fun facetColor(field: String, value: String): Color? = when (field) {
         "mailbox_name_ss" -> folderColor(roleByName[value], value)
         "account_email_s" -> accounts.firstOrNull { it.username.equals(value, ignoreCase = true) }?.color?.let { Color(it) }
@@ -432,19 +427,23 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
         received = h.received, count = h.threadCount, unread = !seenOf(h), flagged = flaggedOf(h),
         hasAttachment = h.hasAttachment, fromName = h.from, fromEmail = h.fromEmail,
     )
-    val allHits = (shownHits + shownGroups.flatMap { it.hits }).filter { it.threadId.isNotEmpty() }.distinctBy { keyOf(it) }
+    val allHits = remember(shownHits, shownGroups) { (shownHits + shownGroups.flatMap { it.hits }).filter { it.threadId.isNotEmpty() }.distinctBy { keyOf(it) } }
     // "Select all results": the whole result set as the index found it, nothing on it can be deselected; the action
     // runs on the server from the exact select, one request from here.
     var wholePick by remember { mutableStateOf(false) }
     var wholeAsk by remember { mutableStateOf<AppViewModel.FolderPick?>(null) }
-    val selectedRows = if (wholeSet) emptyList() else allHits.filter { keyOf(it) in selectedKeys }.map { rowOf(it) }
+    val selectedRows = if (wholeSet || selectedKeys.isEmpty()) emptyList() else allHits.filter { keyOf(it) in selectedKeys }.map { rowOf(it) }
     androidx.activity.compose.BackHandler(enabled = selectedKeys.isNotEmpty() || wholeSet) { selectedKeys = emptySet(); wholeSet = false; wholeResult = null }
 
     @Composable
     fun ActionHit(h: MailSearch.Hit) {
         val k = keyOf(h)
         if (h.bin.isNotEmpty()) binOf[k] = h.bin
-        val shown = h.copy(flagged = flaggedOf(h), seen = seenOf(h), folders = heldFolders[h.acc + ":" + h.emailId] ?: h.folders)
+        val flagged = flaggedOf(h)
+        val seen = seenOf(h)
+        val inFolders = heldFolders[h.acc + ":" + h.emailId] ?: h.folders
+        val shown = remember(h, flagged, seen, inFolders) { h.copy(flagged = flagged, seen = seen, folders = inFolders) }
+        val folders = remember(shown, folderRoles) { shown.folders.map { it to folderColor(folderRoles[h.acc + ":" + it], it) } }
         val row = rowOf(h)
         SwipeRow(
             key = row,
@@ -453,7 +452,7 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
             enabled = selectedKeys.isEmpty() && !wholeSet && h.threadId.isNotEmpty(),
         ) {
             HitRow(
-                vm, shown, shown.folders.map { it to folderColor(folderRoles[h.acc + ":" + it], it) }, accounts.size > 1, accounts.firstOrNull { it.key == h.acc }?.color, selected = wholeSet || k in selectedKeys,
+                vm, shown, folders, accounts.size > 1, accounts.firstOrNull { it.key == h.acc }?.color, selected = wholeSet || k in selectedKeys,
                 onClick = {
                     if (wholeSet) Haptics.tick(view, false)
                     else if (selectedKeys.isNotEmpty()) { Haptics.toggle(view, k !in selectedKeys); selectedKeys = if (k in selectedKeys) selectedKeys - k else selectedKeys + k }
@@ -467,45 +466,32 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
         if (selectedKeys.isNotEmpty()) com.opensolr.mail.ui.SelectionBar(selectedKeys.size, onClear = { selectedKeys = emptySet() }, line = false)
         else Row(Modifier.fillMaxWidth().background(p.band).padding(horizontal = 6.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_back, { vm.back() })
-            Row(Modifier.weight(1f).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text(stringResource(R.string.search_hint), style = MaterialTheme.typography.bodyLarge, color = p.muted)
-                com.opensolr.mail.ui.TextBox(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.ink), cursorBrush = SolidColor(p.accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    onImeAction = {
-                        Haptics.tick(view, true)
-                        keyboard?.hide()
-                        // with keys there is always a focus: let go here, it would land on the back button
-                        if (inputMode.inputMode == androidx.compose.ui.input.InputMode.Touch) focusManager.clearFocus()
-                        // A new text starts a search through the effect; the same text searched again is a refresh.
-                        if (submitted != query.trim()) submitted = query.trim() else run()
-                    },
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { boxFocused = it.isFocused },
-                )
-            }
-            // A small, quiet clear at the end of the box: back to the plain list, newest first.
-            if (query.isNotEmpty()) Icon(
-                painterResource(R.drawable.ic_close), stringResource(R.string.clear), tint = p.muted,
-                modifier = Modifier.padding(start = 4.dp).size(28.dp).clickable { Haptics.tick(view, false); query = ""; submitted = "" }.padding(7.dp),
+            SearchField(
+                query, boxFocused, focus, Modifier.weight(1f),
+                onSearch = {
+                    Haptics.tick(view, true)
+                    keyboard?.hide()
+                    // with keys there is always a focus: let go here, it would land on the back button
+                    if (inputMode.inputMode == androidx.compose.ui.input.InputMode.Touch) focusManager.clearFocus()
+                    // A new text starts a search through the effect; the same text searched again is a refresh.
+                    val typed = query.value.trim()
+                    if (submitted != typed) submitted = typed else run()
+                },
+                onClear = { Haptics.tick(view, false); query.value = ""; submitted = "" },
             )
-            }
             // With the Opensolr tools row, help sits there; the classic Fastmail search keeps it here.
             if (fastmail) IconBtn(R.drawable.ic_help, { showOperators = true }, tint = p.muted, contentDescription = stringResource(R.string.cd_search_help))
         }
         Hairline()
-        suggestions?.takeIf { it.people.isNotEmpty() || it.mails.isNotEmpty() }?.let { sg ->
-            SuggestionList(
-                sg,
-                onPerson = { label ->
-                    // A person picked: their name (or address) is the search
-                    val name = Regex("^(.*) \\(([^()]+@[^()]+)\\)$").find(label)?.groupValues?.let { it[1].ifBlank { it[2] } } ?: label
-                    query = name; suggestions = null; focusManager.clearFocus(); submitted = name
-                },
-                onMail = { h -> suggestions = null; focusManager.clearFocus(); vm.go(Screen.Thread(h.acc, h.threadId)) },
-            )
-        }
+        Autocomplete(
+            vm, query, boxFocused, fastmail, submitted,
+            onPerson = { label ->
+                // A person picked: their name (or address) is the search
+                val name = Regex("^(.*) \\(([^()]+@[^()]+)\\)$").find(label)?.groupValues?.let { it[1].ifBlank { it[2] } } ?: label
+                query.value = name; focusManager.clearFocus(); submitted = name
+            },
+            onMail = { h -> focusManager.clearFocus(); vm.go(Screen.Thread(h.acc, h.threadId)) },
+        )
         // Fastmail's search is the classic one: no grouping, no filters, no AI; the Opensolr tools only with the index.
         if (!fastmail) Row(
             Modifier.fillMaxWidth().background(p.toolFill).readable().padding(horizontal = 10.dp, vertical = 6.dp),
@@ -587,9 +573,11 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
         val hasAnswerCard = r != null && submitted.isNotBlank() && shownHits.isNotEmpty() && aiOk
         val hasEmpty = r != null && !loading && shownHits.isEmpty()
         // The rows the list shows, and the same rows for the fast scroller: one list, so both always agree.
-        val listed = shownHits.filter { vm.hiddenThreads[keyOf(it)] != true && gone[keyOf(it)] != true }
-        val best = if (bestKeys == null) emptyList() else listed.filter { (it.acc + ":" + it.emailId) in bestKeys }
-        val similar = if (bestKeys == null) emptyList() else listed.filter { (it.acc + ":" + it.emailId) !in bestKeys }
+        val hiddenNow = vm.hiddenThreads.toMap()
+        val goneNow = gone.toMap()
+        val listed = remember(shownHits, hiddenNow, goneNow) { shownHits.filter { hiddenNow[keyOf(it)] != true && goneNow[keyOf(it)] != true } }
+        val best = remember(listed, bestKeys) { if (bestKeys == null) emptyList() else listed.filter { (it.acc + ":" + it.emailId) in bestKeys } }
+        val similar = remember(listed, bestKeys) { if (bestKeys == null) emptyList() else listed.filter { (it.acc + ":" + it.emailId) !in bestKeys } }
         val bestLabel = stringResource(R.string.best_matches)
         val similarLabel = stringResource(R.string.also_similar)
         // Also similar is shown while it has rows or pages still to read; an empty last section is not.
@@ -624,7 +612,8 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
         // Pulling down after a fallback asks the Opensolr Index again.
         com.opensolr.mail.ui.RefreshBox(refreshing = loading, onRefresh = { vm.stopAi(); if (unreachable) unreachable = false else run() }, modifier = Modifier.weight(1f)) {
         // Long press and drag selects every result between, as in Opensolr Photos.
-        val dragOrder = buildList<Pair<Any, MailSearch.Hit>> {
+        // Put together only once a drag asks for it.
+        val dragOrder by lazy(LazyThreadSafetyMode.NONE) { buildList<Pair<Any, MailSearch.Hit>> {
             if (groupBy.field == null && bestKeys != null) {
                 if (!bestFolded) best.forEach { add(("h:" + it.acc + ":" + it.emailId) to it) }
                 if (!similarFolded) similar.forEach { add(("h:" + it.acc + ":" + it.emailId) to it) }
@@ -638,8 +627,8 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                         .forEach { add(("gh:$key:" + it.acc + ":" + it.emailId) to it) }
                 }
             }
-        }.filter { it.second.threadId.isNotEmpty() }
-        val dragHits = dragOrder.toMap()
+        }.filter { it.second.threadId.isNotEmpty() } }
+        val dragHits by lazy(LazyThreadSafetyMode.NONE) { dragOrder.toMap() }
         LazyColumn(Modifier.fillMaxSize().dragSelect(
             listState,
             order = { dragOrder.map { it.first } },
@@ -863,15 +852,13 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
     // on screen to be un-chosen.
     val facetMemory = remember { mutableStateMapOf<String, List<MailSearch.Facet>>() }
     LaunchedEffect(r) { r?.facets?.forEach { (f, list) -> if (filters.facets[f].isNullOrEmpty() && list.isNotEmpty()) facetMemory[f] = list } }
-    val sheetFacets = r?.facets.orEmpty().mapValues { (f, list) ->
-        val shown = if (filters.facets[f].isNullOrEmpty()) list else (facetMemory[f] ?: list).map { known -> list.firstOrNull { it.value == known.value } ?: known }
-        // Folders: every role folder of the mailboxes is always offered (Junk, Trash, Archive…), at zero when the search found nothing in it.
-        if (f != "mailbox_name_ss") shown else {
-            val roles = vm.db.mailboxes().filter { it.role != null && it.role != "drafts" }.map { it.name }.distinct()
-            shown + roles.filter { n -> shown.none { it.value.equals(n, ignoreCase = true) } }.map { MailSearch.Facet(it, 0) }
-        }
-    }
     if (showFilters) {
+        val sheetFacets = r?.facets.orEmpty().mapValues { (f, list) ->
+            val shown = if (filters.facets[f].isNullOrEmpty()) list else (facetMemory[f] ?: list).map { known -> list.firstOrNull { it.value == known.value } ?: known }
+            // Folders: every role folder of the mailboxes is always offered (Junk, Trash, Archive…), at zero when the search found nothing in it.
+            if (f != "mailbox_name_ss") shown
+            else shown + roleFolders.filter { n -> shown.none { it.value.equals(n, ignoreCase = true) } }.map { MailSearch.Facet(it, 0) }
+        }
         FilterSheet(
             facets = sheetFacets, current = filters, total = r?.total ?: 0, accounts = accounts.map { it.username },
             open = zonesOpen, colorOf = ::facetColor, onToggle = { vm.toggleKey("filter_zones", it) }, onAll = { vm.setKeySet("filter_zones", it) }, onChange = { filters = it }, onDismiss = { showFilters = false },
@@ -1522,6 +1509,44 @@ private val Icons.Filled.KeyboardArrowDownCompat get() = androidx.compose.materi
 private val Icons.Filled.KeyboardArrowRightCompat get() = androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight
 
 private const val SUGGEST_DEBOUNCE_MS = 250L
+
+/** The search box and its clear button, composed on their own at every key. */
+@Composable
+private fun SearchField(query: androidx.compose.runtime.MutableState<String>, focused: androidx.compose.runtime.MutableState<Boolean>, focus: FocusRequester, modifier: Modifier, onSearch: () -> Unit, onClear: () -> Unit) {
+    val p = LocalPalette.current
+    Row(modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            if (query.value.isEmpty()) Text(stringResource(R.string.search_hint), style = MaterialTheme.typography.bodyLarge, color = p.muted)
+            com.opensolr.mail.ui.TextBox(
+                value = query.value, onValueChange = { query.value = it }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.ink), cursorBrush = SolidColor(p.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                onImeAction = onSearch,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused.value = it.isFocused },
+            )
+        }
+        // A small, quiet clear at the end of the box: back to the plain list, newest first.
+        if (query.value.isNotEmpty()) Icon(
+            painterResource(R.drawable.ic_close), stringResource(R.string.clear), tint = p.muted,
+            modifier = Modifier.padding(start = 4.dp).size(28.dp).clickable(onClick = onClear).padding(7.dp),
+        )
+    }
+}
+
+/** While the box holds words not yet searched: people and mails that match them, a moment after the last key. */
+@Composable
+private fun Autocomplete(vm: AppViewModel, query: androidx.compose.runtime.State<String>, focused: androidx.compose.runtime.State<Boolean>, fastmail: Boolean, submitted: String, onPerson: (String) -> Unit, onMail: (MailSearch.Hit) -> Unit) {
+    var suggestions by remember { mutableStateOf<MailSearch.Suggestions?>(null) }
+    LaunchedEffect(query.value, focused.value, fastmail, submitted) {
+        val typed = query.value.trim()
+        if (fastmail || !focused.value || typed.length < 2 || typed == submitted) { suggestions = null; return@LaunchedEffect }
+        kotlinx.coroutines.delay(SUGGEST_DEBOUNCE_MS)
+        suggestions = runCatching { vm.search.suggest(typed) }.getOrNull()
+    }
+    suggestions?.takeIf { it.people.isNotEmpty() || it.mails.isNotEmpty() }?.let { sg ->
+        SuggestionList(sg, onPerson = { suggestions = null; onPerson(it) }, onMail = { suggestions = null; onMail(it) })
+    }
+}
 
 /** The autocomplete under the search box: people first (a tap searches them), then mails (a tap opens the conversation). */
 @Composable
