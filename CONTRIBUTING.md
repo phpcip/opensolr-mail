@@ -24,8 +24,11 @@ are open to everyone without asking first.
 - Work where the data lives: one batched JMAP request instead of one per message, one faceted Solr query
   instead of counting on the phone, never a request inside a loop.
 - No new dependency without a reason in the pull request, and never one that sends data anywhere.
-- The design stays flat: 2 dp corners, one accent colour, hairlines instead of shadows, no text smaller
-  than 14.
+- The look comes from `ui/Dock.kt`, `ui/Components.kt` and `ui/theme/`: a button is a `tile`, a row of actions a
+  `Dock`, a heading or a box that narrows a list a `band`. One accent colour, no look of its own for a new screen.
+- On a wide screen rows, text and buttons stand in the middle at a width to read at: `readable()` and `sides()`.
+- A web page, a file picker or another app is opened only through `Outside`, which says what is missing instead of
+  closing the app.
 
 ## Security rules every change keeps
 

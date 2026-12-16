@@ -18,9 +18,10 @@ Point Gradle at the SDK with `ANDROID_HOME`, or a `local.properties` file contai
 ./gradlew assembleGithubDebug
 ```
 
-The APK is in `app/build/outputs/apk/github/debug/`. A debug build is signed with your local debug key,
-which opensolr.com's `assetlinks.json` does not list, so the Opensolr sign-in finishes through the
-`opensolr-mail://auth` fallback instead of the verified link.
+The APK is in `app/build/outputs/apk/github/debug/`. Without a `signing.properties` (below) it is signed with your
+local debug key, which opensolr.com's `assetlinks.json` does not list, so the Opensolr sign-in finishes through the
+`opensolr-mail://auth` fallback instead of the verified link. With one, debug and release builds carry the same key
+and install over each other without losing the app's data.
 
 ## Push and Firebase
 
