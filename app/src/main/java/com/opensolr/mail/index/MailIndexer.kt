@@ -55,6 +55,9 @@ class MailIndexer(private val context: Context) {
     /** A batch that failed in this run: the run asks to be tried again instead of chaining straight on. */
     @Volatile private var batchFailed = false
 
+    /** The index or Fastmail could not be asked about a batch in this run: the messages are still to do, not stuck. */
+    @Volatile private var unanswered = false
+
     /** Deletions or folder and flag changes sent in this run: work done even when nothing was written whole. */
     @Volatile private var touched = false
 
@@ -128,6 +131,8 @@ class MailIndexer(private val context: Context) {
             // A run that wrote nothing, removed nothing and walked no history did no work: two of them in a row asking for
             // more means the same messages keep coming back. The chain ends here instead of spinning, and says so.
             val moved = _status.value.ranWritten > 0 || touched || db.indexPending() < pendingBefore || store.all().map { db.state(it.key, MailSync.STATE_BACKFILL) } != anchorsBefore
+            // Nobody answered: the queue stays as it is and the run is tried again later.
+            if (out == Outcome.MORE && !moved && unanswered) out = Outcome.RETRY
             val idle = if (out == Outcome.MORE && !moved) sp.getInt(IDLE_RUNS, 0) + 1 else 0
             sp.edit().putInt(IDLE_RUNS, idle).apply()
             if (idle >= MAX_IDLE_RUNS) {
@@ -538,6 +543,7 @@ class MailIndexer(private val context: Context) {
                                         // told: nothing is written blind, the batch waits for the next pass
                                         com.opensolr.mail.util.Diag.log("MailIndexer", "message ids failed", e)
                                         source.release(ids)
+                                        unanswered = true
                                         leftOver.set(true)
                                         failures.incrementAndGet()
                                         continue
@@ -562,6 +568,7 @@ class MailIndexer(private val context: Context) {
                                     } catch (e: Exception) {
                                         com.opensolr.mail.util.Diag.log("MailIndexer", "presence check failed", e)
                                         source.release(maybe)
+                                        unanswered = true
                                         leftOver.set(true)
                                         failures.incrementAndGet()
                                         continue
