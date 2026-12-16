@@ -71,7 +71,7 @@ declare `REQUEST_INSTALL_PACKAGES` (`app/src/play/AndroidManifest.xml`).
    cp app/build/outputs/apk/github/release/app-github-release.apk /tmp/opensolr-mail.apk
    gh release create vX.Y.Z /tmp/opensolr-mail.apk --title "X.Y.Z" --notes "What changed"
    ```
-   Every installed copy finds it within a day, or at once with **Check for updates**:
+   Every installed copy finds it within a day, or at once with **Settings → Updates → Check**:
    `https://github.com/phpcip/opensolr-mail/releases/latest/download/opensolr-mail.apk`
 
 ## The Solr configuration
