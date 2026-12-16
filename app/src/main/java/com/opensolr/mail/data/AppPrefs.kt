@@ -67,7 +67,13 @@ class AppPrefs(context: Context) {
 
     /** The index connection (url, user, password) as sealed JSON. */
     var connectionJson: String
-        get() = sp.getString(K_CONN, null)?.let { SecureStore.decrypt(it) } ?: ""
+        get() {
+            val sealed = sp.getString(K_CONN, null) ?: return ""
+            openedConnection?.takeIf { it.first == sealed }?.let { return it.second }
+            val plain = SecureStore.decrypt(sealed) ?: return ""
+            openedConnection = sealed to plain
+            return plain
+        }
         set(v) = sp.edit().putString(K_CONN, SecureStore.encrypt(v)).apply()
 
     /** Last answer of the plan: may vectors be made. */
@@ -248,6 +254,9 @@ class AppPrefs(context: Context) {
 
         @Volatile
         private var opened: Pair<String, String>? = null
+
+        @Volatile
+        private var openedConnection: Pair<String, String>? = null
 
         fun randomHex(bytes: Int): String {
             val b = ByteArray(bytes).also { random.nextBytes(it) }

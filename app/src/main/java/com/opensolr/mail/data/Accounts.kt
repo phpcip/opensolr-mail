@@ -91,13 +91,24 @@ class AccountStore private constructor(context: Context) {
         val list = _accounts.value.filterNot { it.key == key }
         sp.edit().putString(K_LIST, JSONArray(list.map { it.toJson() }).toString())
             .remove("rt_$key").remove("at_$key").remove("ax_$key").commit()
+        opened.remove("rt_$key")
+        opened.remove("at_$key")
         _accounts.value = list
     }
 
-    fun refreshToken(key: String): String? = sp.getString("rt_$key", null)?.let { SecureStore.decrypt(it) }
+    /** The tokens opened so far, each beside the sealed text it came from: the Keystore is asked again only when that text changes. */
+    private val opened = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+
+    private fun secret(name: String): String? {
+        val sealed = sp.getString(name, null) ?: return null
+        opened[name]?.takeIf { it.first == sealed }?.let { return it.second }
+        return SecureStore.decrypt(sealed)?.also { opened[name] = sealed to it }
+    }
+
+    fun refreshToken(key: String): String? = secret("rt_$key")
 
     fun accessToken(key: String): Pair<String, Long>? {
-        val t = sp.getString("at_$key", null)?.let { SecureStore.decrypt(it) } ?: return null
+        val t = secret("at_$key") ?: return null
         return t to sp.getLong("ax_$key", 0L)
     }
 
