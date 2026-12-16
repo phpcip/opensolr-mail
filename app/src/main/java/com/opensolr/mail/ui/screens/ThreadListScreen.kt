@@ -211,8 +211,7 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
             if (view == View.Flagged) {
                 rows = vm.threads(view, limit)
             } else {
-                val top = vm.threads(view, 500, flagged = true)
-                val rest = vm.threads(view, limit, flagged = false)
+                val (top, rest) = vm.threadsPinned(view, limit)
                 pinned = top
                 rows = rest
             }
