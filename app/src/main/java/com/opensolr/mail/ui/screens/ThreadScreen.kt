@@ -169,7 +169,8 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
     }
     // A message shows only once it is downloaded; until then the screen says why it is not, never its preview as if it were
     // the message. Signed out, nothing is asked twice: signing in brings the rest.
-    LaunchedEffect(messages, expanded.toMap(), bodyTick, signedOut) { com.opensolr.mail.ui.guarded {
+    // Keyed by which messages there are, not by their flags: being marked read must not break off the download of the words.
+    LaunchedEffect(messages.map { it.id }, expanded.toMap(), bodyTick, signedOut) { com.opensolr.mail.ui.guarded {
             val missing = messages.filter { expanded[it.id] == true && bodies[it.id] == null && !(signedOut && unread[it.id] == AppViewModel.Missing.SIGN_IN) }
             if (missing.isNotEmpty()) {
                 val r = vm.bodies(missing)
