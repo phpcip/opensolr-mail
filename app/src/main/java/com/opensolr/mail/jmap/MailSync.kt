@@ -231,8 +231,8 @@ class MailSync(private val context: Context) {
     }
 
     /**
-     * The next page of older mail for [view], per account. Pages go by position in the mailbox, saved per
-     * box, with an overlap that covers messages deleted meanwhile: an old message held here for another
+     * The next page of older mail for [view], per account. A page starts right after the last message of the page
+     * before it, saved per box, whatever was archived or arrived above it meanwhile: an old message held here for another
      * reason (a search hit) never makes the paging jump over what lies between. Returns how many messages
      * came, 0 once every box is read to its end, -1 when Fastmail could not be asked (try again later).
      */
@@ -252,19 +252,20 @@ class MailSync(private val context: Context) {
             }
             val filter = if (view == View.Flagged) JSONObject().put("hasKeyword", "\$flagged") else if (boxes.size == 1) JSONObject().put("inMailbox", boxes[0]) else return@forEach
             val posKey = "older:" + (if (view == View.Flagged) "flagged" else boxes[0])
-            val pos = db.state(a.key, posKey)?.toIntOrNull() ?: 0
+            val saved = db.state(a.key, posKey)
+            // "-1" once the box is read to its end; a bare number is the position earlier versions saved.
+            val pos = saved?.toIntOrNull() ?: 0
             if (pos < 0) return@forEach
-            val start = (pos - OLDER_OVERLAP).coerceAtLeast(0)
-            // Query and headers in one round trip, chained by a result reference.
-            val msgs = try {
-                val b = Jmap.Batch()
-                val q = b.add("Email/query", JSONObject().put("accountId", jmap.accountId).put("filter", filter)
-                    .put("sort", JSONArray().put(JSONObject().put("property", "receivedAt").put("isAscending", false)))
-                    .put("position", start).put("limit", OLDER_PAGE + OLDER_OVERLAP))
-                val g = b.add("Email/get", JSONObject().put("accountId", jmap.accountId).put("properties", Jmap.HEADER_PROPS)
-                    .put("#ids", JSONObject().put("resultOf", q).put("name", "Email/query").put("path", "/ids")))
-                val list = jmap.send(b).get(g).getJSONArray("list")
-                (0 until list.length()).map { parseHeader(a.key, list.getJSONObject(it)) }
+            val last = OlderPlace.of(saved)
+            val (ids, msgs) = try {
+                if (last == null) olderPage(jmap, filter) { put("position", (pos - OLDER_OVERLAP).coerceAtLeast(0)).put("limit", OLDER_PAGE + OLDER_OVERLAP) }
+                else try {
+                    olderPage(jmap, filter) { put("anchor", last.id).put("anchorOffset", 1).put("limit", OLDER_PAGE) }
+                } catch (e: Jmap.JmapError) {
+                    if (e.type != "anchorNotFound") throw e
+                    // That message left the box itself: on from its time, its own second included.
+                    olderPage(jmap, JSONObject(filter.toString()).put("before", iso(last.received + 1000))) { put("limit", OLDER_PAGE + OLDER_OVERLAP) }
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -272,10 +273,32 @@ class MailSync(private val context: Context) {
                 return@forEach
             }
             db.upsertMessages(msgs)
-            db.setState(a.key, posKey, if (msgs.isEmpty()) "-1" else (start + msgs.size).toString())
-            total += msgs.size
+            db.setState(a.key, posKey, if (ids.isEmpty()) "-1" else OlderPlace(ids.last(), msgs.firstOrNull { it.id == ids.last() }?.received ?: msgs.minOfOrNull { it.received } ?: last?.received ?: System.currentTimeMillis()).toString())
+            total += ids.size
         }
         return if (total == 0 && failed) -1 else total
+    }
+
+    /** Where the paging back through a box stands: the last message read and when it was received. */
+    internal class OlderPlace(val id: String, val received: Long) {
+        override fun toString() = "$id $received"
+
+        companion object {
+            fun of(saved: String?): OlderPlace? = saved?.split(' ')?.takeIf { it.size == 2 }?.let { (id, at) -> at.toLongOrNull()?.let { OlderPlace(id, it) } }
+        }
+    }
+
+    /** A page of [filter], newest first, from where [place] says: its ids in order, and their headers, in one round trip chained by a result reference. */
+    private suspend fun olderPage(jmap: Jmap, filter: JSONObject, place: JSONObject.() -> Unit): Pair<List<String>, List<Message>> {
+        val b = Jmap.Batch()
+        val q = b.add("Email/query", JSONObject().put("accountId", jmap.accountId).put("filter", filter)
+            .put("sort", JSONArray().put(JSONObject().put("property", "receivedAt").put("isAscending", false))).apply(place))
+        val g = b.add("Email/get", JSONObject().put("accountId", jmap.accountId).put("properties", Jmap.HEADER_PROPS)
+            .put("#ids", JSONObject().put("resultOf", q).put("name", "Email/query").put("path", "/ids")))
+        val res = jmap.send(b)
+        val ids = res.get(q).getJSONArray("ids").strings()
+        val list = res.get(g).getJSONArray("list")
+        return ids to (0 until list.length()).map { parseHeader(jmap.account.key, list.getJSONObject(it)) }
     }
 
     /** Every message of a conversation, fetched when some are not held locally yet. */
