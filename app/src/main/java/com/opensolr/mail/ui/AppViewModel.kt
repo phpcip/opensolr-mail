@@ -541,12 +541,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun openThread(acc: String, threadId: String): kotlin.collections.List<Message> = withContext(Dispatchers.IO) {
-        val account = store.get(acc) ?: return@withContext emptyList()
-        // The whole conversation, every folder: the phone holds only the mail it synced (Inbox pages, recent
-        // changes), so the server is asked which messages the thread has and only the missing ones are fetched.
-        runCatching { sync.fetchThread(account, threadId) }
-        db.withoutCopies(db.thread(acc, threadId))
+    /**
+     * The whole conversation, every folder: the phone holds only the mail it synced (Inbox pages, recent
+     * changes), so the server is asked which messages the thread has and only the missing ones are fetched.
+     * False when it could not be asked.
+     */
+    suspend fun fetchThread(acc: String, threadId: String): Boolean = withContext(Dispatchers.IO) {
+        val account = store.get(acc) ?: return@withContext true
+        try {
+            sync.fetchThread(account, threadId)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** The conversation as this phone holds it, without the words of its messages: [bodies] has those. */
+    suspend fun thread(acc: String, threadId: String): kotlin.collections.List<Message> = withContext(Dispatchers.IO) {
+        if (store.get(acc) == null) emptyList() else db.withoutCopies(db.threadHeaders(acc, threadId))
     }
 
     /** Why a message's words are not on this device: its account is signed out, there is no connection, or the download failed. */
@@ -555,20 +569,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Messages with their bodies; [why] says what kept the ones still without a body from coming. */
     class Bodies(val messages: kotlin.collections.List<Message>, val why: Missing?)
 
-    /** Bodies of every message in [list] that has none yet, in one request per account. */
+    /** The messages of [list] with their bodies; those this phone has none of yet are fetched, in one request per account. */
     suspend fun bodies(list: kotlin.collections.List<Message>): Bodies = withContext(Dispatchers.IO) {
         var why: Missing? = null
-        list.filter { it.bodyHtml == null }.groupBy { it.acc }.forEach { (acc, ms) ->
-            val a = store.get(acc) ?: return@forEach
+        val out = list.groupBy { it.acc }.flatMap { (acc, ms) ->
+            val (here, absent) = db.messages(acc, ms.map { it.id }).partition { it.bodyHtml != null }
+            val a = store.get(acc)
+            if (absent.isEmpty() || a == null) return@flatMap here + absent
             try {
-                sync.fetchBodies(a, ms.map { it.id })
+                sync.fetchBodies(a, absent.map { it.id })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 why = missing(e)
             }
+            here + db.messages(acc, absent.map { it.id })
         }
-        Bodies(list.groupBy { it.acc }.flatMap { (acc, ms) -> db.messages(acc, ms.map { it.id }) }, why)
+        Bodies(out, why)
     }
 
     private suspend fun missing(e: Exception): Missing = when {
@@ -578,7 +595,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun body(m: Message): Message = withContext(Dispatchers.IO) {
-        if (m.bodyHtml != null) return@withContext m
+        db.message(m.acc, m.id)?.let { if (it.bodyHtml != null) return@withContext it }
         val account = store.get(m.acc) ?: return@withContext m
         runCatching { sync.fetchBody(account, m.id) }
         db.message(m.acc, m.id) ?: m

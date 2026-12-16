@@ -552,6 +552,12 @@ class MailDb private constructor(context: Context) : SQLiteOpenHelper(context.ap
             generateSequence { if (c.moveToNext()) readMessage(c) else null }.toList()
         })
 
+    /** [thread] without the words and HTML of its messages. */
+    fun threadHeaders(acc: String, threadId: String): List<Message> =
+        withBoxes(readableDatabase.rawQuery("SELECT $HEADER_COLS FROM message WHERE acc = ? AND thread = ? ORDER BY received ASC", arrayOf(acc, threadId)).use { c ->
+            generateSequence { if (c.moveToNext()) readMessage(c) else null }.toList()
+        })
+
     /**
      * One message per Message-ID: the copies a mail server keeps of the same message (the client's Sent copy
      * and the one saved at sending) show once, as the fullest copy at the last copy's time (as the lists sort it), lying in every folder any copy lies in.
@@ -1058,6 +1064,8 @@ class MailDb private constructor(context: Context) : SQLiteOpenHelper(context.ap
         private const val BODY_WINDOW = 24L * 1024 * 1024
         private const val MSG_COLS = "acc, id, thread, seen, flagged, draft, answered, received, subject, from_json, to_json, cc_json, " +
             "bcc_json, reply_to_json, preview, has_att, size, message_id, in_reply_to, refs, body_text, body_html, atts_json"
+        /** The same columns with the body left where it is. */
+        private val HEADER_COLS = MSG_COLS.replace("body_text, body_html", "NULL, NULL")
 
         @Volatile
         private var instance: MailDb? = null

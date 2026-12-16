@@ -132,10 +132,22 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
     val zoomed = remember(threadId) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
 
     var loadedOnce by remember(threadId) { mutableStateOf(false) }
-    LaunchedEffect(threadId, version) { com.opensolr.mail.ui.guarded {
+    // Fastmail is asked once which messages the conversation has; what a sync brings after that is read from this phone.
+    // Null until it has been asked, false when it could not be: then it is asked again at the next change.
+    var asked by remember(threadId) { mutableStateOf<Boolean?>(null) }
+    val held = remember(threadId) { HashSet<String>() }
+    LaunchedEffect(threadId, asked == null) { if (asked == null) asked = vm.fetchThread(acc, threadId) }
+    LaunchedEffect(threadId, version) { if (asked == false) asked = null }
+    LaunchedEffect(threadId, version, asked) { com.opensolr.mail.ui.guarded {
+            if (asked == null) return@guarded
             // Newest message on top, like the list the conversation was opened from.
             // A failed read still ends the loading state, so the screen never spins forever.
-            val list = try { vm.openThread(acc, threadId).sortedByDescending { it.received } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { loadedOnce = true; throw e }
+            val list = try { vm.thread(acc, threadId).sortedByDescending { it.received } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { loadedOnce = true; throw e }
+            // A message this phone no longer holds (deleted elsewhere, or its copy was started again) is asked about once.
+            val ids = list.map { it.id }
+            val lost = !ids.containsAll(held)
+            held.clear(); held += ids
+            if (lost) { asked = null; return@guarded }
             // The messages that were new when the conversation opened stay marked as new while it is open.
             if (arrivedNew == null) arrivedNew = list.filter { !it.seen }.map { it.id }.toSet()
             messages = list
