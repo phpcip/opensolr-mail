@@ -774,9 +774,9 @@ class MailIndexer(private val context: Context) {
             jmap.call(
                 "Email/get",
                 JSONObject().put("ids", JSONArray(ids))
-                    .put("properties", JSONArray(Jmap.HEADER_PROPS.strings() + listOf("textBody", "htmlBody", "attachments", "bodyValues")))
-                    .put("fetchTextBodyValues", true)
-                    .put("fetchHTMLBodyValues", true),
+                    // textBody is the HTML part itself when a message has no plain one
+                    .put("properties", JSONArray(Jmap.HEADER_PROPS.strings() + listOf("textBody", "attachments", "bodyValues")))
+                    .put("fetchTextBodyValues", true),
             )
         }
         val (kept, readBefore) = keeping.await()
@@ -794,13 +794,11 @@ class MailIndexer(private val context: Context) {
         // Only messages with a subject or a body get a vector; an empty one is sent nothing, not a placeholder.
         // A long one is cut down to what the embedding endpoint takes, so it still gets a vector.
         val texts = entries.map { (m, b) -> fitToEmbed(embedTextOf(m.received, m.subject, b.text)) }
-        // A prepared batch waits in memory for its turn at the vectors, so it holds only what the
-        // document keeps and nothing of the message as it arrived.
         Prepared(
             source = source,
             account = account,
             ids = ids,
-            entries = entries.map { (m, b) -> m to b.copy(html = "") },
+            entries = entries,
             texts = texts,
             attText = kept + fresh,
             attDone = readBefore + fresh.keys,
