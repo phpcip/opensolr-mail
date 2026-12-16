@@ -827,8 +827,10 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                 onRestore = {
                     val rows = selectedRows()
                     val notJunk = rows.all { binOf[it.acc + ":" + it.threadId] == "junk" }
+                    // Where each lies now: only what is in that bin goes back, whatever the rows say once they are drawn again.
+                    val from = rows.associate { (it.acc + ":" + it.threadId) to viewOf(it) }
                     vm.blocking = context.getString(R.string.whole_working)
-                    vm.viewModelScopeLaunch { try { vm.holdThreads(rows); rows.groupBy { it.acc }.forEach { (acc, rs) -> vm.restoreToInbox(acc, vm.threadIds(acc, rs, ::viewOf), notJunk) } } finally { vm.blocking = null } }
+                    vm.viewModelScopeLaunch { try { vm.holdThreads(rows); rows.groupBy { it.acc }.forEach { (acc, rs) -> vm.restoreToInbox(acc, vm.threadIds(acc, rs) { from[it.acc + ":" + it.threadId] }, notJunk) } } finally { vm.blocking = null } }
                     rows.forEach { binOf.remove(it.acc + ":" + it.threadId) }
                     selectedKeys = emptySet()
                 },
