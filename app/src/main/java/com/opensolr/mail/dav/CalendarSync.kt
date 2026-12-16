@@ -33,14 +33,15 @@ class CalendarSync(private val context: Context, private val account: MailAccoun
         val local = localCalendars()
 
         remote.forEach { rc ->
-            val id = local[rc.href]?.first ?: insertCalendar(rc)
-            updateCalendar(id, rc)
+            val held = local[rc.href]
+            val id = held?.id ?: insertCalendar(rc)
+            updateCalendar(id, rc, held)
             upload(id, rc)
-            if (local[rc.href]?.second != rc.ctag || rc.ctag.isEmpty()) download(id, rc)
-            setCtag(id, rc.ctag)
+            if (held?.ctag != rc.ctag || rc.ctag.isEmpty()) download(id, rc)
+            if (held?.ctag != rc.ctag) setCtag(id, rc.ctag)
         }
-        local.filterKeys { href -> remote.none { it.href == href } }.values.forEach { (id, _) ->
-            resolver.delete(syncUri(ContentUris.withAppendedId(Calendars.CONTENT_URI, id)), null, null)
+        local.filterKeys { href -> remote.none { it.href == href } }.values.forEach {
+            resolver.delete(syncUri(ContentUris.withAppendedId(Calendars.CONTENT_URI, it.id)), null, null)
         }
     }
 
@@ -86,12 +87,20 @@ class CalendarSync(private val context: Context, private val account: MailAccoun
         }
     }
 
-    private fun localCalendars(): Map<String, Pair<Long, String>> {
-        val out = HashMap<String, Pair<Long, String>>()
+    /** A calendar as the phone's store has it now: only what differs is written to it. */
+    private class LocalCalendar(val id: Long, val ctag: String, val name: String?, val shownAs: String?, val color: Int?, val access: Int?)
+
+    private fun localCalendars(): Map<String, LocalCalendar> {
+        val out = HashMap<String, LocalCalendar>()
         resolver.query(
-            Calendars.CONTENT_URI, arrayOf(Calendars._ID, Calendars._SYNC_ID, Calendars.CAL_SYNC1),
+            Calendars.CONTENT_URI,
+            arrayOf(Calendars._ID, Calendars._SYNC_ID, Calendars.CAL_SYNC1, Calendars.NAME, Calendars.CALENDAR_DISPLAY_NAME, Calendars.CALENDAR_COLOR, Calendars.CALENDAR_ACCESS_LEVEL),
             "${Calendars.ACCOUNT_NAME} = ? AND ${Calendars.ACCOUNT_TYPE} = ?", arrayOf(sysAccount.name, ACCOUNT_TYPE), null,
-        )?.use { c -> while (c.moveToNext()) out[c.getString(1) ?: ""] = c.getLong(0) to (c.getString(2) ?: "") }
+        )?.use { c ->
+            while (c.moveToNext()) out[c.getString(1) ?: ""] = LocalCalendar(
+                c.getLong(0), c.getString(2) ?: "", c.getString(3), c.getString(4), if (c.isNull(5)) null else c.getInt(5), if (c.isNull(6)) null else c.getInt(6),
+            )
+        }
         return out
     }
 
@@ -111,12 +120,15 @@ class CalendarSync(private val context: Context, private val account: MailAccoun
         return ContentUris.parseId(uri)
     }
 
-    private fun updateCalendar(id: Long, rc: RemoteCalendar) {
+    private fun updateCalendar(id: Long, rc: RemoteCalendar, held: LocalCalendar?) {
+        val color = rc.color ?: account.color
+        val access = if (rc.writable) Calendars.CAL_ACCESS_OWNER else Calendars.CAL_ACCESS_READ
+        if (held != null && held.name == rc.name && held.shownAs == rc.name && held.color == color && held.access == access) return
         val v = ContentValues().apply {
             put(Calendars.NAME, rc.name)
             put(Calendars.CALENDAR_DISPLAY_NAME, rc.name)
-            put(Calendars.CALENDAR_COLOR, rc.color ?: account.color)
-            put(Calendars.CALENDAR_ACCESS_LEVEL, if (rc.writable) Calendars.CAL_ACCESS_OWNER else Calendars.CAL_ACCESS_READ)
+            put(Calendars.CALENDAR_COLOR, color)
+            put(Calendars.CALENDAR_ACCESS_LEVEL, access)
         }
         resolver.update(syncUri(ContentUris.withAppendedId(Calendars.CONTENT_URI, id)), v, null, null)
     }
@@ -277,7 +289,7 @@ class CalendarSync(private val context: Context, private val account: MailAccoun
     // ---------------- up ----------------
 
     private suspend fun upload(calId: Long, rc: RemoteCalendar) {
-        if (!rc.writable) return
+        if (!rc.writable || !anyDirty(calId)) return
         val all = localEvents(calId)
         val dirtySeries = LinkedHashSet<Long>()
         all.filter { it.dirty }.forEach { e ->
@@ -312,6 +324,11 @@ class CalendarSync(private val context: Context, private val account: MailAccoun
             }
         }
     }
+
+    /** Whether anything in this calendar was made, changed or removed on the phone: a removed event is marked the same way until it is sent. */
+    private fun anyDirty(calId: Long): Boolean =
+        resolver.query(syncUri(Events.CONTENT_URI), arrayOf(Events._ID), "${Events.CALENDAR_ID} = ? AND ${Events.DIRTY} = 1", arrayOf(calId.toString()), null)
+            ?.use { it.moveToFirst() } == true
 
     private fun readString(id: Long, col: String): String? =
         resolver.query(syncUri(ContentUris.withAppendedId(Events.CONTENT_URI, id)), arrayOf(col), null, null, null)?.use { c ->
