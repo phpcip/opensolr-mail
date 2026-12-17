@@ -10,8 +10,7 @@ Please do not open a public GitHub issue for a vulnerability.
 
 - This app: the code in this repository and the signed APKs published under
   [Releases](https://github.com/phpcip/opensolr-mail/releases).
-- The Opensolr endpoints the app uses: the sign-in at `/app/mail/sso` and `/app/mail/token`, the push relay
-  under `/app/mail/`, and the Opensolr REST API calls in `net/OpensolrApi.kt`.
+- The Opensolr services the app uses.
 
 ## Verifying a download
 
@@ -26,7 +25,3 @@ The SHA-256 digest must be:
 ```
 2c044aa14fa3a28a4f6b66e408b5d393635bea30dc2d626a449f63ee5c7ca9c0
 ```
-
-The same fingerprint is published by opensolr.com in
-[/.well-known/assetlinks.json](https://opensolr.com/.well-known/assetlinks.json), which is what lets Android
-hand the Opensolr sign-in callback to this app and no other.

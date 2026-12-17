@@ -19,21 +19,17 @@ are open to everyone without asking first.
 ## Conventions
 
 - Kotlin official style, 4-space indentation.
-- Short comments, only where a line needs one. Longer explanations go in the documentation.
-- Keep the layers: screens never talk to the network, `net/` and `jmap/` never touch the UI.
-- Work where the data lives: one batched JMAP request instead of one per message, one faceted Solr query
-  instead of counting on the phone, never a request inside a loop.
+- Short comments, only where a line needs one.
+- Screens never talk to the network, and the network code never touches the screens.
+- Never a request inside a loop.
 - No new dependency without a reason in the pull request, and never one that sends data anywhere.
-- The look comes from `ui/Dock.kt`, `ui/Components.kt` and `ui/theme/`: a button is a `tile`, a row of actions a
-  `Dock`, a heading or a box that narrows a list a `band`. One accent colour, no look of its own for a new screen.
-- On a wide screen rows, text and buttons stand in the middle at a width to read at: `readable()` and `sides()`.
-- A web page, a file picker or another app is opened only through `Outside`, which says what is missing instead of
-  closing the app.
+- A new screen uses the buttons, headings and colours the app already has, and one accent colour.
+- A web page, a file picker or another app that is missing gets a message, never a crash.
 
 ## Security rules every change keeps
 
-- User text reaches Solr only as a bound parameter (`v=$uq`), filter values only through bound `{!terms}`.
-- Tokens and keys are stored only through `SecureStore`, never logged, never put in a URL.
+- What the user types is never pasted into a query, only passed as a bound parameter.
+- Secrets are always stored encrypted, never logged, never put in a URL.
 - HTTPS only.
 - No analytics, advertising, tracking or crash-reporting code.
 - Vulnerabilities are reported privately as described in [SECURITY.md](SECURITY.md).
