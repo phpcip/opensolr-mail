@@ -13,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/** The three buttons on a new-mail notification. */
+/** The three buttons on a new-mail notification (and Reply all, on notifications shown before it gave way to Spam). */
 class NotificationActions : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -27,6 +27,8 @@ class NotificationActions : BroadcastReceiver() {
                 when (intent.action) {
                     MARK_READ -> actions.setSeen(acc, listOf(id), true)
                     DELETE -> actions.delete(acc, listOf(id))
+                    // reported as spam (Fastmail's filter learns, the sender is blocked here), then deleted
+                    SPAM -> { actions.reportJunk(acc, listOf(id)); actions.delete(acc, listOf(id)) }
                     REPLY_ALL -> if (!reply.isNullOrBlank()) replyAll(context, acc, id, reply)
                 }
                 Notifier.cancel(context, acc, id)
@@ -84,6 +86,7 @@ class NotificationActions : BroadcastReceiver() {
         const val MARK_READ = "com.opensolr.mail.MARK_READ"
         const val DELETE = "com.opensolr.mail.DELETE"
         const val REPLY_ALL = "com.opensolr.mail.REPLY_ALL"
+        const val SPAM = "com.opensolr.mail.SPAM"
         const val EXTRA_MSG = "msg"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }

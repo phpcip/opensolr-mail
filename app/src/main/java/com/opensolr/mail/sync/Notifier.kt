@@ -10,7 +10,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import com.opensolr.mail.MainActivity
 import com.opensolr.mail.R
@@ -20,7 +19,7 @@ import com.opensolr.mail.data.MailDb
 import com.opensolr.mail.data.Message
 import com.opensolr.mail.ui.AppLanguage
 
-/** New-mail notifications with Mark as read, Delete and Reply all; plus the few app notices. */
+/** New-mail notifications with Mark as read, Delete and Spam; plus the few app notices. */
 object Notifier {
 
     const val CHANNEL_MAIL = "new_mail"
@@ -61,7 +60,6 @@ object Notifier {
                     .putExtra(MainActivity.EXTRA_ACC, m.acc).putExtra(MainActivity.EXTRA_THREAD, m.threadId),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            val reply = RemoteInput.Builder(KEY_REPLY).setLabel(words.getString(R.string.action_reply_all)).build()
             val n = NotificationCompat.Builder(context, CHANNEL_MAIL)
                 .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(m.sender?.label ?: words.getString(R.string.no_sender))
@@ -79,10 +77,7 @@ object Notifier {
                 .addExtras(android.os.Bundle().apply { putString(NotificationActions.EXTRA_MSG, m.id) })
                 .addAction(0, words.getString(R.string.action_mark_read), action(context, NotificationActions.MARK_READ, m, null))
                 .addAction(0, words.getString(R.string.action_delete), action(context, NotificationActions.DELETE, m, null))
-                .addAction(
-                    NotificationCompat.Action.Builder(0, words.getString(R.string.action_reply_all), action(context, NotificationActions.REPLY_ALL, m, true))
-                        .addRemoteInput(reply).setAllowGeneratedReplies(false).build()
-                )
+                .addAction(0, words.getString(R.string.tool_junk), action(context, NotificationActions.SPAM, m, null))
                 .build()
             try {
                 nm.notify(tagOf(m), idOf(m.id), n)
