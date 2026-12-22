@@ -51,7 +51,7 @@ object MailPush {
             sp.edit().putString("key_sig", keySig).apply()
         }
         val now = System.currentTimeMillis()
-        val needs = store.all().filter {
+        val needs = store.all().filterNot { com.opensolr.mail.net.SignIns.isLeft(it.key) }.filter {
             it.pushSubscriptionId.isEmpty() || it.pushExpires - now < RENEW_BEFORE || now - it.pushCreated > RENEW_EVERY ||
                 (!it.pushVerified && now - it.pushCreated > 10 * 60_000L)
         }

@@ -140,7 +140,7 @@ class MailIndexer(private val context: Context) {
             if (!more && System.currentTimeMillis() < runUntil) { more = !attachmentPass(solr, name); com.opensolr.mail.util.Diag.log("MailIndexer", "attachment pass done, more=" + more) }
             _status.value = _status.value.copy(error = null)
             // Work queued or accounts added while this pass was past the mail are taken by the next pass at once.
-            val waiting = db.indexPending() > 0 || store.all().any { db.state(it.key, MailSync.STATE_BACKFILL).let { s -> s != null && s != "done" } }
+            val waiting = queuedNow() || active().any { db.state(it.key, MailSync.STATE_BACKFILL).let { s -> s != null && s != "done" } }
             var out = when {
                 batchFailed -> Outcome.RETRY
                 more || waiting -> Outcome.MORE
@@ -192,7 +192,7 @@ class MailIndexer(private val context: Context) {
         // What was just written shows in a count only after its commit: this pass knows what its own writing leaves to do,
         // but not what the pass before it left when the two are this close together.
         val crowded = startedAt - wroteBefore < HISTORY_COMMIT_MS
-        if (outcome == Outcome.DONE && about != null && !leftWork && !crowded && bodyTodo == 0L && vectorTodo == 0L && attTodo == 0L && twinIds?.isEmpty() == true)
+        if (outcome == Outcome.DONE && about != null && db.indexPending() == 0 && !leftWork && !crowded && bodyTodo == 0L && vectorTodo == 0L && attTodo == 0L && twinIds?.isEmpty() == true)
             context.getSharedPreferences("index_status", Context.MODE_PRIVATE).edit().putString(NOTHING_LEFT, about).apply()
         _status.value = _status.value.copy(running = false, phase = Phase.IDLE, at = System.currentTimeMillis(), historyDone = walked, pending = db.indexPending())
         persist()
@@ -369,6 +369,13 @@ class MailIndexer(private val context: Context) {
     }
 
     /** The account on this phone behind an index key, or null for an account only another phone has. */
+    /** The accounts this phone can read. One signed out on purpose keeps its queue and its place in the history until its next sign-in. */
+    private fun active(): List<MailAccount> = store.all().filterNot { com.opensolr.mail.net.SignIns.isLeft(it.key) }
+
+    /** True when an account this phone can read has something queued. */
+    private fun queuedNow(): Boolean = db.indexPending() > 0 &&
+        active().any { a -> listOf(MailSync.OP_UPSERT, MailSync.OP_DELETE, MailSync.OP_META).any { db.indexBatch(a.key, it, 1).isNotEmpty() } }
+
     private fun localAccount(indexKey: String): MailAccount? = store.all().firstOrNull { indexKey(it) == indexKey }
 
     /** Copies of this phone's accounts written under an older id scheme or by another install: removed once. */
@@ -430,7 +437,9 @@ class MailIndexer(private val context: Context) {
                     val take = ArrayList<String>(batchSize())
                     while (buffer.isNotEmpty() && take.size < batchSize()) take += buffer.removeFirst()
                     inFlight += take
-                    if (_status.value.phase != Phase.MAIL) _status.update { it.copy(phase = Phase.MAIL, pending = db.indexPending()) }
+                    // While the history is still being walked, what is in the queue came from it.
+                    val phase = if (db.state(account.key, MailSync.STATE_BACKFILL).let { it != null && it != "done" }) Phase.HISTORY else Phase.MAIL
+                    if (_status.value.phase != phase) _status.update { it.copy(phase = phase, pending = db.indexPending()) }
                     return@withLock take
                 }
                 val acc = account.key
@@ -493,7 +502,7 @@ class MailIndexer(private val context: Context) {
      * True when every account has nothing left to do.
      */
     private suspend fun indexMail(solr: SolrClient, name: String): Boolean {
-        val accounts = store.all()
+        val accounts = active()
         if (accounts.isEmpty()) return true
         // nothing queued and every history walked: no mail to look at, so not a single call to the index
         if (db.indexPending() == 0 && accounts.all { db.state(it.key, MailSync.STATE_BACKFILL) == "done" }) return true
@@ -645,7 +654,7 @@ class MailIndexer(private val context: Context) {
             writer.join()
         }
         // Work handed back after a failure, or a lane that stopped on the deadline, is done by the next run.
-        return !leftOver.get() && db.indexPending() == 0
+        return !leftOver.get() && !queuedNow()
     }
 
     /** How many messages one batch carries: without vectors to ask for, the reading is the only cost. */

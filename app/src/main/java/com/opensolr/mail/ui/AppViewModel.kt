@@ -393,6 +393,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         refresh()
                         Work.schedule(ctx)
                         runCatching { MailPush.ensure(ctx) }
+                        // What waited while this account was signed out goes on from where it stopped.
+                        if (prefs.signedIn) Work.index(ctx)
                     }
                 }
             } catch (e: CancellationException) {
@@ -426,6 +428,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Signs out of Fastmail and nothing more: the account, its mail on this phone and its mail in the index all stay. */
+    fun signOutAccount(a: MailAccount) {
+        viewModelScope.launch(Guard) {
+            runCatching { MailPush.remove(ctx, a) }
+            FastmailAuth.signOut(ctx, a.key)
+            runCatching { CalendarSync.removeAccount(ctx, a.username) }
+        }
+    }
+
+    /** Takes the account off this phone and deletes its mail from the index. */
     fun removeAccount(a: MailAccount) {
         viewModelScope.launch(Guard) {
             runCatching { MailPush.remove(ctx, a) }
@@ -440,7 +452,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { CalendarSync.removeAccount(ctx, a.username) }
                 withContext(Dispatchers.IO) { db.forgetAccount(a.key) }
                 store.remove(a.key)
-                SignIns.back(a.key)
+                SignIns.back(a.key, signedIn = true)
             }
             if (prefs.signedIn) Work.index(ctx)
             home(Screen.List(View.Unified(Role.INBOX)))
@@ -450,6 +462,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setCalendarSync(a: MailAccount, on: Boolean) {
         store.update(a.key) { it.copy(calendarSync = on) }
         if (on) {
+            if (SignIns.isLeft(a.key)) return
             runCatching { CalendarSync.ensureAccount(ctx, a.username) }
             runCatching { CalendarSync.requestSync(a.username) }
         } else runCatching { CalendarSync.removeAccount(ctx, a.username) }

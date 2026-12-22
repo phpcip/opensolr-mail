@@ -56,7 +56,7 @@
     <string name="body_failed">This message could not be downloaded.</string>
     <string name="pictures_failed">The pictures inside this message could not be downloaded.</string>
     <string name="reply_no_quote">The message could not be downloaded, so it is not quoted in the reply.</string>
-    <string name="signed_out_bar">Fastmail ended the sign-in for %1$s. New mail does not arrive here until you sign in again.</string>
+    <string name="signed_out_bar">%1$s is signed out of Fastmail. New mail does not arrive here until you sign in again.</string>
     <string name="discard">Discard</string>
     <string name="keep_editing">Keep editing</string>
     <string name="sending">Sending…</string>
@@ -86,7 +86,9 @@
     <string name="mail_accounts">Mail Accounts</string>
     <string name="calendar_sync">Calendars in the phone\'s calendar</string>
     <string name="sign_in_again">Sign in again</string>
-    <string name="sign_in_again_needed">Fastmail ended this sign-in. Sign in again.</string>
+    <string name="sign_in_again_needed">Signed out of Fastmail.</string>
+    <string name="sign_out_account_what">%1$s: new mail stops arriving on this phone. The mail already here and in your Opensolr Index stays.</string>
+    <string name="remove_account_what">%1$s is taken off this phone, and its mail is deleted from your Opensolr Index. Nothing is deleted at Fastmail.</string>
     <string name="remove">Remove</string>
     <string name="confirm_remove">Tap to remove</string>
     <string name="add_account">Add a Fastmail account</string>

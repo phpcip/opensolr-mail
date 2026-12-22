@@ -102,7 +102,7 @@ object FastmailAuth {
         )
         store.saveTokens(account.key, refresh, access, expiresAt)
         store.put(account)
-        SignIns.back(account.key)
+        SignIns.back(account.key, signedIn = true)
         account
     }
 
@@ -144,6 +144,13 @@ object FastmailAuth {
             SignIns.back(key)
             access
         }
+    }
+
+    /** Signs [key] out on purpose. Under the refresh lock, so a refresh under way cannot store its tokens afterwards. */
+    suspend fun signOut(context: Context, key: String) = locks.getOrPut(key) { Mutex() }.withLock {
+        revoke(context, key)
+        SignIns.leave(key)
+        AccountStore.get(context).clearSignIn(key)
     }
 
     /** Revokes the login at Fastmail; best effort. */

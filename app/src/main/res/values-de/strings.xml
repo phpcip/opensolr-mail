@@ -52,7 +52,7 @@
     <string name="body_failed">Diese Nachricht konnte nicht heruntergeladen werden.</string>
     <string name="pictures_failed">Die Bilder in dieser Nachricht konnten nicht heruntergeladen werden.</string>
     <string name="reply_no_quote">Die Nachricht konnte nicht heruntergeladen werden und wird in der Antwort nicht zitiert.</string>
-    <string name="signed_out_bar">Fastmail hat die Anmeldung für %1$s beendet. Neue E-Mails kommen hier erst an, wenn du dich neu anmeldest.</string>
+    <string name="signed_out_bar">%1$s ist bei Fastmail abgemeldet. Neue E-Mails kommen hier erst an, wenn du dich neu anmeldest.</string>
     <string name="discard">Verwerfen</string>
     <string name="keep_editing">Weiter bearbeiten</string>
     <string name="sending">Wird gesendet…</string>
@@ -79,7 +79,9 @@
     <string name="mail_accounts">Mailkonten</string>
     <string name="calendar_sync">Kalender im Telefonkalender</string>
     <string name="sign_in_again">Neu anmelden</string>
-    <string name="sign_in_again_needed">Fastmail hat diese Anmeldung beendet. Neu anmelden.</string>
+    <string name="sign_in_again_needed">Bei Fastmail abgemeldet.</string>
+    <string name="sign_out_account_what">%1$s: Neue E-Mails kommen auf diesem Telefon nicht mehr an. Die E-Mails hier und in deinem Opensolr Index bleiben.</string>
+    <string name="remove_account_what">%1$s wird von diesem Telefon entfernt, und die E-Mails werden aus deinem Opensolr Index gelöscht. Bei Fastmail wird nichts gelöscht.</string>
     <string name="remove">Entfernen</string>
     <string name="confirm_remove">Tippen zum Entfernen</string>
     <string name="add_account">Fastmail-Konto hinzufügen</string>

@@ -52,7 +52,7 @@
     <string name="body_failed">No se pudo descargar este mensaje.</string>
     <string name="pictures_failed">No se pudieron descargar las imágenes de este mensaje.</string>
     <string name="reply_no_quote">No se pudo descargar el mensaje, así que no se cita en la respuesta.</string>
-    <string name="signed_out_bar">Fastmail cerró la sesión de %1$s. El correo nuevo no llega aquí hasta que vuelvas a iniciar sesión.</string>
+    <string name="signed_out_bar">%1$s no tiene la sesión iniciada en Fastmail. El correo nuevo no llega aquí hasta que vuelvas a iniciar sesión.</string>
     <string name="discard">Descartar</string>
     <string name="keep_editing">Seguir editando</string>
     <string name="sending">Enviando…</string>
@@ -79,7 +79,9 @@
     <string name="mail_accounts">Cuentas de correo</string>
     <string name="calendar_sync">Calendarios en el calendario del teléfono</string>
     <string name="sign_in_again">Volver a entrar</string>
-    <string name="sign_in_again_needed">Fastmail cerró esta sesión. Vuelve a entrar.</string>
+    <string name="sign_in_again_needed">Sesión de Fastmail cerrada.</string>
+    <string name="sign_out_account_what">%1$s: el correo nuevo deja de llegar a este teléfono. El correo que ya está aquí y en tu Opensolr Index se queda.</string>
+    <string name="remove_account_what">%1$s se quita de este teléfono y su correo se borra de tu Opensolr Index. En Fastmail no se borra nada.</string>
     <string name="remove">Quitar</string>
     <string name="confirm_remove">Toca para quitar</string>
     <string name="add_account">Añadir cuenta de Fastmail</string>

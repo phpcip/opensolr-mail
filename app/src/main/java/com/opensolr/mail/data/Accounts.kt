@@ -96,6 +96,16 @@ class AccountStore private constructor(context: Context) {
         _accounts.value = list
     }
 
+    /** The account stays on this phone without its sign-in and without its push subscription. */
+    @SuppressLint("ApplySharedPref")
+    @Synchronized
+    fun clearSignIn(key: String) {
+        sp.edit().remove("rt_$key").remove("at_$key").remove("ax_$key").commit()
+        opened.remove("rt_$key")
+        opened.remove("at_$key")
+        update(key) { it.copy(pushSubscriptionId = "", pushExpires = 0L, pushVerified = false, pushCreated = 0L) }
+    }
+
     /** The tokens opened so far, each beside the sealed text it came from: the Keystore is asked again only when that text changes. */
     private val opened = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
 

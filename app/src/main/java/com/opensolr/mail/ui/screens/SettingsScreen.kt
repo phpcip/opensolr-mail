@@ -82,6 +82,7 @@ fun SettingsScreen(vm: AppViewModel) {
     var haptics by remember { mutableStateOf(vm.prefs.haptics) }
     var confirmDelete by remember { mutableStateOf(vm.prefs.confirmSwipeDelete) }
     var undoFlag by remember { mutableStateOf(vm.prefs.undoSwipeFlag) }
+    var confirmLeave by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf<String?>(null) }
     var confirmSignOut by remember { mutableStateOf(false) }
     var confirmIndex by remember { mutableStateOf<String?>(null) }
@@ -180,17 +181,23 @@ fun SettingsScreen(vm: AppViewModel) {
                         Notice(stringResource(R.string.sign_in_again_needed))
                     }
                     Toggle(stringResource(R.string.calendar_sync), a.calendarSync) { vm.setCalendarSync(a, it) }
-                    ToolButtons(listOf(
-                        Tool(R.drawable.ic_tool_signin, stringResource(R.string.tool_sign_in), accent = a.key in vm.needsLogin) { vm.startFastmailSignIn(context) },
-                        Tool(R.drawable.ic_trash, stringResource(R.string.remove)) { confirmRemove = a.key },
-                    ))
+                    ToolButtons(
+                        listOf(
+                            if (a.key in vm.needsLogin) Tool(R.drawable.ic_tool_signin, stringResource(R.string.tool_sign_in), accent = true) { vm.startFastmailSignIn(context) }
+                            else Tool(R.drawable.ic_tool_signout, stringResource(R.string.sign_out)) { confirmLeave = a.key },
+                            Tool(R.drawable.ic_trash, stringResource(R.string.remove)) { confirmRemove = a.key },
+                        )
+                    )
                     Spacer(Modifier.height(10.dp))
                     Hairline()
                 }
                 Spacer(Modifier.height(12.dp))
                 ToolButtons(listOf(Tool(R.drawable.ic_add, stringResource(R.string.tool_add_account)) { vm.startFastmailSignIn(context) }))
+                accounts.firstOrNull { it.key == confirmLeave }?.let { a ->
+                    ConfirmDialog(stringResource(R.string.sign_out), stringResource(R.string.sign_out_account_what, a.username), stringResource(R.string.sign_out), { confirmLeave = null }) { confirmLeave = null; vm.signOutAccount(a) }
+                }
                 accounts.firstOrNull { it.key == confirmRemove }?.let { a ->
-                    ConfirmDialog(stringResource(R.string.remove), a.username, stringResource(R.string.remove), { confirmRemove = null }) { confirmRemove = null; vm.removeAccount(a) }
+                    ConfirmDialog(stringResource(R.string.remove), stringResource(R.string.remove_account_what, a.username), stringResource(R.string.remove), { confirmRemove = null }) { confirmRemove = null; vm.removeAccount(a) }
                 }
             }
         }

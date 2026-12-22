@@ -52,7 +52,7 @@
     <string name="body_failed">Ce message n\'a pas pu être téléchargé.</string>
     <string name="pictures_failed">Les images de ce message n\'ont pas pu être téléchargées.</string>
     <string name="reply_no_quote">Le message n\'a pas pu être téléchargé, il n\'est donc pas cité dans la réponse.</string>
-    <string name="signed_out_bar">Fastmail a mis fin à la connexion de %1$s. Les nouveaux messages n\'arrivent plus ici tant que vous ne vous reconnectez pas.</string>
+    <string name="signed_out_bar">%1$s est déconnecté de Fastmail. Les nouveaux messages n\'arrivent plus ici tant que vous ne vous reconnectez pas.</string>
     <string name="discard">Supprimer</string>
     <string name="keep_editing">Continuer</string>
     <string name="sending">Envoi…</string>
@@ -79,7 +79,9 @@
     <string name="mail_accounts">Comptes e-mail</string>
     <string name="calendar_sync">Agendas dans l’agenda du téléphone</string>
     <string name="sign_in_again">Se reconnecter</string>
-    <string name="sign_in_again_needed">Fastmail a mis fin à cette connexion. Reconnectez-vous.</string>
+    <string name="sign_in_again_needed">Déconnecté de Fastmail.</string>
+    <string name="sign_out_account_what">%1$s : les nouveaux messages n\'arrivent plus sur ce téléphone. Ceux déjà présents ici et dans votre Opensolr Index restent.</string>
+    <string name="remove_account_what">%1$s est retiré de ce téléphone et ses messages sont supprimés de votre Opensolr Index. Rien n\'est supprimé chez Fastmail.</string>
     <string name="remove">Retirer</string>
     <string name="confirm_remove">Toucher pour retirer</string>
     <string name="add_account">Ajouter un compte Fastmail</string>
