@@ -10,24 +10,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.opensolr.mail.ui.theme.LocalPalette
 
-val DockShape = RoundedCornerShape(16.dp)
+val DockShape = RoundedCornerShape(20.dp)
 
 /** Every button that stands on its own. */
 val ButtonShape = RoundedCornerShape(12.dp)
 
 /** What lights up inside a dock while one of its actions is held. */
-val DockCellShape = RoundedCornerShape(10.dp)
+val DockCellShape = RoundedCornerShape(16.dp)
 
 /** True for what is composed inside a [Dock]: a button there draws no frame of its own. */
 val LocalDock = compositionLocalOf { false }
@@ -58,19 +61,36 @@ fun rimBrush(edge: Color): Brush = Brush.verticalGradient(listOf(lerp(edge, Colo
 fun Modifier.band(fill: Color, rim: Color, strength: Float = 1f): Modifier =
     clip(ButtonShape).background(fill).sheen(ButtonShape, strength).border(1.dp, rimBrush(rim), ButtonShape)
 
+/** Liquid glass: a clear body with a soft shadow under it, light pooled in its upper corner and a rim lit on two opposite sides. */
+@Composable
+fun Modifier.liquidGlass(shape: Shape = DockShape): Modifier {
+    val p = LocalPalette.current
+    val dark = p.paper.luminance() < 0.5f
+    val body = Brush.verticalGradient(listOf(lerp(p.buttonFill, Color.White, if (dark) 0.10f else 0.75f), p.buttonFill))
+    val lit = if (dark) lerp(p.hairline, Color.White, 0.50f) else Color.White
+    val edge = if (dark) p.hairline else lerp(p.hairline, Color.Black, 0.06f)
+    val rim = Brush.linearGradient(0f to lit, 0.30f to edge, 0.72f to edge, 1f to lerp(edge, lit, 0.60f))
+    return shadow(if (dark) 6.dp else 4.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
+        .clip(shape)
+        .background(body)
+        .drawBehind {
+            val r = size.height * 2.4f
+            val at = Offset(size.width * 0.18f, -size.height * 0.35f)
+            drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.13f else 0.80f), Color.Transparent), at, r.coerceAtLeast(1f)))
+        }
+        .border(1.dp, rim, shape)
+}
+
 /**
- * One bar for a row of actions: a single rounded frame, a fine line between one action and the next.
- * With [fill] the actions share the width equally, otherwise each is as wide as it needs.
+ * One bar for a row of actions: a single glass frame, a fine line between one action and the next.
+ * With [fill] the actions share the width equally, otherwise each is as wide as it needs. Inside another
+ * dock it is one of its rows and draws no frame.
  */
 @Composable
 fun Dock(modifier: Modifier = Modifier, fill: Boolean = true, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     val seams = remember { mutableStateOf(IntArray(0)) }
-    val frame = modifier
-        .clip(DockShape)
-        .background(p.buttonFill)
-        .sheen(DockShape)
-        .border(1.dp, rimBrush(p.hairline), DockShape)
+    val frame = (if (LocalDock.current) modifier else modifier.liquidGlass())
         .drawWithContent {
             drawContent()
             val inset = size.height * SEAM_INSET

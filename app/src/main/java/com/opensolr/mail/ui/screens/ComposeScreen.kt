@@ -57,7 +57,6 @@ import com.opensolr.mail.ui.AccentButton
 import com.opensolr.mail.ui.AppViewModel
 import com.opensolr.mail.ui.ComposeInit
 import com.opensolr.mail.ui.Field
-import com.opensolr.mail.ui.GhostButton
 import com.opensolr.mail.ui.Hairline
 import com.opensolr.mail.ui.IconBtn
 import com.opensolr.mail.ui.TopBar

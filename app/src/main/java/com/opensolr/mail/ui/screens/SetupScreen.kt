@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.opensolr.mail.R
 import com.opensolr.mail.ui.AccentButton
 import com.opensolr.mail.ui.AppViewModel
-import com.opensolr.mail.ui.GhostButton
 import com.opensolr.mail.ui.theme.LocalPalette
 
 /** The first mail account. Search is an Opensolr service and can be connected now or later in Settings. */

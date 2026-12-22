@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
@@ -65,7 +66,7 @@ fun SignatureEditor(initial: String, onChange: (String) -> Unit) {
     if (NoWebView()) return
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.fillMaxWidth().height(170.dp).border(1.dp, p.hairline).bringIntoViewRequester(bring)) {
+        Box(Modifier.fillMaxWidth().height(170.dp).clip(ButtonShape).border(1.dp, p.hairline, ButtonShape).bringIntoViewRequester(bring)) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -90,7 +91,7 @@ fun SignatureEditor(initial: String, onChange: (String) -> Unit) {
                 },
             )
         }
-        ToolButtons(listOf(
+        IconDock(listOf(
             Tool(R.drawable.ic_fmt_bold, stringResource(R.string.sig_bold), active = "b" in marks) { js("cmd('bold')") },
             Tool(R.drawable.ic_fmt_italic, stringResource(R.string.sig_italic), active = "i" in marks) { js("cmd('italic')") },
             Tool(R.drawable.ic_fmt_underline, stringResource(R.string.sig_underline), active = "u" in marks) { js("cmd('underline')") },
@@ -121,15 +122,13 @@ fun SignatureEditor(initial: String, onChange: (String) -> Unit) {
                 }
             },
             confirmButton = {
+                com.opensolr.mail.ui.DialogDock {
+                    if (startHref.isNotEmpty()) DialogButton(stringResource(R.string.remove), { js("unlink()"); linking = null })
+                    DialogButton(stringResource(R.string.cancel), { linking = null })
                 DialogButton(stringResource(R.string.save), {
                     js("link(${JSONObject.quote(url)}, ${JSONObject.quote(text.trim())})")
                     linking = null
                 }, accent = true, enabled = url.isNotEmpty())
-            },
-            dismissButton = {
-                androidx.compose.foundation.layout.Row {
-                    if (startHref.isNotEmpty()) DialogButton(stringResource(R.string.remove), { js("unlink()"); linking = null })
-                    DialogButton(stringResource(R.string.cancel), { linking = null })
                 }
             },
             containerColor = p.paper,

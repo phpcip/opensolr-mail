@@ -204,25 +204,6 @@ fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     }
 }
 
-/** Bordered button on the quiet fill. */
-@Composable
-fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null) {
-    val p = LocalPalette.current
-    val view = androidx.compose.ui.platform.LocalView.current
-    val press = rememberPress()
-    Row(
-        modifier = modifier.heightIn(min = 44.dp).tile(press) { Haptics.tap(view); onClick() }.padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        if (icon != null) {
-            Icon(painterResource(icon), null, tint = press.tint(p.ink), modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = press.tint(p.ink))
-    }
-}
-
 /** An on/off chip for filters. */
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
@@ -435,18 +416,11 @@ fun Notice(text: String, title: String? = null) {
     }
 }
 
-/** A small pill of words: one size wherever it stands, whatever the scale of the message above it. */
+/** One action on its own, in a dock its own size. */
 @Composable
-fun TextPill(label: String, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    val view = androidx.compose.ui.platform.LocalView.current
-    val press = rememberPress()
-    Row(
-        Modifier.tile(press, fill = p.pillFill, rim = p.headRim) { Haptics.tap(view); onClick() }.padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = press.tint(p.accent), maxLines = 1)
-    }
+fun TextPill(label: String, @DrawableRes icon: Int = 0, onClick: () -> Unit) {
+    val style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+    Dock(fill = false) { ToolCell(Tool(icon, label, accent = true, onClick = onClick), style, icon != 0) }
 }
 
 /** The big screen title with its back arrow, as in Opensolr Photos. */
@@ -575,81 +549,122 @@ fun ToolRow(tools: List<Tool>, modifier: Modifier = Modifier) {
     }
 }
 
-/** The narrowest a [ToolButtons] button gets before the row gives way to another one. */
-private val TOOL_MIN = 150.dp
-/** The widest one gets when it stands alone or with one other. */
-private val TOOL_MAX = 240.dp
-
 /**
- * Actions to read at a glance: the icon on the left, its words large and bold beside it. As many to a row as fit
- * with every label whole, on two lines at most; every row is full.
+ * Actions in one quiet glass dock, every cell one line high and no larger than what it says: a small icon with its
+ * words beside it, or the words alone when that saves a row. What does not fit on one line takes even rows of the
+ * same dock.
  */
 @Composable
 fun ToolButtons(tools: List<Tool>, modifier: Modifier = Modifier) {
     if (tools.isEmpty()) return
     val p = LocalPalette.current
-    val view = androidx.compose.ui.platform.LocalView.current
-    val style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+    val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, fontSize = 14.sp, lineHeight = 18.sp)
+    val small = style.copy(fontSize = 13.sp, lineHeight = 17.sp)
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = maxWidth
         val labels = tools.map { it.label }
-        val perRow = androidx.compose.runtime.remember(labels, width, density, style) {
-            // what a button holds beside its words: the icon, the gap after it and the room on the sides
-            val beside = 22.dp + 9.dp + 28.dp
-            fun fits(count: Int): Boolean = with(density) {
-                val room = (width / count - beside).roundToPx()
-                room > 0 && labels.all { l ->
-                    l.split(' ').all { w -> measurer.measure(w, style, maxLines = 1).size.width <= room } &&
-                        measurer.measure(l, style, constraints = androidx.compose.ui.unit.Constraints(maxWidth = room)).lineCount <= 2
+        // whether the icons show, and how many to a row; 0 is one line, each cell as wide as its words
+        val (icons, across) = androidx.compose.runtime.remember(labels, width, density, style) {
+            with(density) {
+                val room = width.toPx()
+                fun cells(icon: Boolean) = labels.map {
+                    measurer.measure(it, if (icon) style else small, maxLines = 1).size.width + 2 + ((if (icon) TOOL_ICON + TOOL_GAP + TOOL_SIDE * 2 else TOOL_SIDE_SMALL * 2) + 4.dp).toPx()
+                }
+                fun most(cells: List<Float>) = (cells.size downTo 1).firstOrNull { n -> cells.all { it <= room / n } } ?: 1
+                fun rows(n: Int) = (labels.size + n - 1) / n
+                val full = cells(true)
+                val bare = cells(false)
+                when {
+                    full.sum() <= room -> true to 0
+                    bare.sum() <= room -> false to 0
+                    rows(most(full)) <= rows(most(bare)) -> true to most(full)
+                    else -> false to most(bare)
                 }
             }
-            (minOf(tools.size, (width / TOOL_MIN).toInt().coerceAtLeast(1)) downTo 1).firstOrNull { fits(it) } ?: 1
         }
-        val rows = (tools.size + perRow - 1) / perRow
+        val words = if (icons) style else small
+        if (across == 0) {
+            Dock(fill = false) { tools.forEach { ToolCell(it, words, icons) } }
+            return@BoxWithConstraints
+        }
+        val rows = (tools.size + across - 1) / across
         val least = tools.size / rows
         val longer = tools.size % rows
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            var next = 0
-            repeat(rows) { r ->
-                val row = tools.subList(next, next + least + if (r < longer) 1 else 0)
-                next += row.size
-                Dock(if (rows == 1 && row.size < 3 && width > TOOL_MAX * 2) Modifier.width(minOf(width, TOOL_MAX * row.size)) else Modifier.fillMaxWidth()) {
-                    row.forEach { t ->
-                        val press = rememberPress()
-                        val tint = press.tint(when {
-                            !t.enabled -> p.hairline
-                            t.accent || t.active -> p.accent
-                            else -> p.ink
-                        })
-                        Row(
-                            Modifier
-                                .padding(3.dp)
-                                .tile(press, t.enabled, rim = if (t.active) p.accent else null) { if (t.strong) Haptics.tick(view, true) else Haptics.tap(view); t.onClick() }
-                                .heightIn(min = 48.dp)
-                                .padding(horizontal = 11.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(painterResource(t.icon), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(9.dp))
-                            Text(t.label, style = style, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        }
-                    }
+        Column(Modifier.fillMaxWidth().liquidGlass()) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalDock provides true) {
+                var next = 0
+                repeat(rows) { r ->
+                    val row = tools.subList(next, next + least + if (r < longer) 1 else 0)
+                    next += row.size
+                    if (r > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(p.hairline))
+                    Dock(Modifier.fillMaxWidth()) { row.forEach { ToolCell(it, words, icons) } }
                 }
             }
         }
     }
 }
 
-/** A dialog's button, bordered like every other: [accent] for the action, [heavy] when it cannot be taken back. */
+private val TOOL_ICON = 17.dp
+private val TOOL_GAP = 6.dp
+private val TOOL_SIDE = 9.dp
+private val TOOL_SIDE_SMALL = 7.dp
+
+@Composable
+private fun ToolCell(t: Tool, style: androidx.compose.ui.text.TextStyle, icon: Boolean) {
+    val p = LocalPalette.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val press = rememberPress()
+    val tint = press.tint(when {
+        !t.enabled -> p.hairline
+        t.accent || t.active -> p.accent
+        else -> p.ink
+    })
+    Row(
+        Modifier.padding(2.dp)
+            .tile(press, t.enabled, rim = if (t.active) p.accent else null) { if (t.strong) Haptics.tick(view, true) else Haptics.tap(view); t.onClick() }
+            .heightIn(min = 36.dp).padding(horizontal = if (icon) TOOL_SIDE else TOOL_SIDE_SMALL),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon && t.icon != 0) {
+            Icon(painterResource(t.icon), contentDescription = null, tint = tint, modifier = Modifier.size(TOOL_ICON))
+            Spacer(Modifier.width(TOOL_GAP))
+        }
+        Text(t.label, style = style, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A dock of icons alone, for actions known by their sign; a screen reader still says their names. */
+@Composable
+fun IconDock(tools: List<Tool>, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Dock(modifier, fill = false) {
+        tools.forEach { t ->
+            val view = androidx.compose.ui.platform.LocalView.current
+            val press = rememberPress()
+            Box(
+                Modifier.padding(2.dp).size(width = 44.dp, height = 36.dp).tile(press, t.enabled, rim = if (t.active) p.accent else null) { Haptics.tap(view); t.onClick() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(t.icon), contentDescription = t.label, tint = press.tint(if (!t.enabled) p.hairline else if (t.active) p.accent else p.ink), modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+/** The buttons of a dialog, in one dock. */
+@Composable
+fun DialogDock(content: @Composable () -> Unit) = Dock(fill = false, content = content)
+
+/** A dialog's button, a cell of its [DialogDock]: [accent] for the action, [heavy] when it cannot be taken back. */
 @Composable
 fun DialogButton(text: String, onClick: () -> Unit, accent: Boolean = false, strong: Boolean = false, heavy: Boolean = false, enabled: Boolean = true) {
     val p = LocalPalette.current
     val view = androidx.compose.ui.platform.LocalView.current
     val press = rememberPress()
     Box(
-        Modifier.padding(start = 6.dp).heightIn(min = 40.dp).tile(press, enabled, rim = if (accent && enabled) p.accent else null) {
+        Modifier.padding(2.dp).heightIn(min = 36.dp).tile(press, enabled, rim = if (accent && enabled) p.accent else null) {
             if (heavy) Haptics.heavy(view) else Haptics.tick(view, strong || accent)
             onClick()
         }.padding(horizontal = 14.dp, vertical = 9.dp),
@@ -670,8 +685,12 @@ fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> 
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { DialogButton(action, onConfirm, accent = true, heavy = true) },
-        dismissButton = { DialogButton(androidx.compose.ui.res.stringResource(com.opensolr.mail.R.string.cancel), onDismiss) },
+        confirmButton = {
+            DialogDock {
+                DialogButton(androidx.compose.ui.res.stringResource(com.opensolr.mail.R.string.cancel), onDismiss)
+                DialogButton(action, onConfirm, accent = true, heavy = true)
+            }
+        },
         containerColor = p.paper,
         titleContentColor = p.ink,
         textContentColor = p.muted,

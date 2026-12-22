@@ -286,7 +286,7 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
                             })
                         }
                         if (m.draft) Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                            ImagePill(R.drawable.ic_compose, stringResource(R.string.edit_draft)) { vm.editDraft(acc, m.id) }
+                            TextPill(stringResource(R.string.edit_draft), R.drawable.ic_compose) { vm.editDraft(acc, m.id) }
                         }
                         val shown = bodies[m.id]?.shown
                         val full = bodies[m.id]?.message
@@ -317,16 +317,16 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
                             val trusted = sender.isNotEmpty() && sender in vm.keySet(IMAGE_SENDERS)
                             val allow = vm.prefs.remoteImages || trusted || images[m.id] == true
                             if (shown.hasRemote && !vm.prefs.remoteImages) {
-                                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (!allow) ImagePill(R.drawable.ic_image, stringResource(R.string.load_images)) { images[m.id] = true }
-                                    if (sender.isNotEmpty()) ImagePill(
+                                com.opensolr.mail.ui.ToolButtons(listOfNotNull(
+                                    if (!allow) com.opensolr.mail.ui.Tool(R.drawable.ic_image, stringResource(R.string.load_images), accent = true) { images[m.id] = true } else null,
+                                    if (sender.isNotEmpty()) com.opensolr.mail.ui.Tool(
                                         if (trusted) R.drawable.ic_eye_off else R.drawable.ic_eye,
-                                        stringResource(if (trusted) R.string.stop_images_sender else R.string.always_images_sender),
+                                        stringResource(if (trusted) R.string.stop_images_sender else R.string.always_images_sender), accent = true,
                                     ) {
                                         if (trusted) images.remove(m.id)
                                         vm.toggleKey(IMAGE_SENDERS, sender)
-                                    }
-                                }
+                                    } else null,
+                                ), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                             }
                             // The message's own pictures come from Fastmail, apart from its words; they are asked for again from here.
                             if (noPictures[m.id] == true) NotHere(
@@ -426,8 +426,12 @@ fun ThreadScreen(vm: AppViewModel, acc: String, threadId: String) {
             onDismissRequest = { ask = null },
             title = { Text(stringResource(texts.first)) },
             text = { Text(stringResource(texts.second), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
-            confirmButton = { com.opensolr.mail.ui.DialogButton(stringResource(texts.third), { ask = null; action() }, accent = true, heavy = true) },
-            dismissButton = { com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { ask = null }) },
+            confirmButton = {
+                com.opensolr.mail.ui.DialogDock {
+                    com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { ask = null })
+                    com.opensolr.mail.ui.DialogButton(stringResource(texts.third), { ask = null; action() }, accent = true, heavy = true)
+                }
+            },
             containerColor = p.paper, titleContentColor = p.ink, textContentColor = p.ink,
         )
     }
@@ -527,23 +531,7 @@ private fun NotHere(text: String, button: String, onClick: () -> Unit) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = p.ink)
-        TextPill(button, onClick)
-    }
-}
-
-/** A small pill for the remote-picture choices: a line icon and a short label, in the accent. */
-@Composable
-private fun ImagePill(icon: Int, label: String, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    val view = androidx.compose.ui.platform.LocalView.current
-    val press = rememberPress()
-    Row(
-        Modifier.tile(press, fill = p.pillFill, rim = p.headRim) { com.opensolr.mail.ui.Haptics.tap(view); onClick() }.padding(horizontal = 7.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = press.tint(p.accent), modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = press.tint(p.accent), maxLines = 1)
+        TextPill(button, onClick = onClick)
     }
 }
 

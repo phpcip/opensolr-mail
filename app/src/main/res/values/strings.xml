@@ -171,7 +171,7 @@
     <string name="match_flexible">Flexible</string>
     <string name="match_balanced">Balanced</string>
     <string name="match_strict">Strict</string>
-    <string name="manage_index">Manage this index in your Opensolr account</string>
+    <string name="tool_manage_index">Manage index</string>
     <string name="get_app_title">Get the Opensolr app?</string>
     <string name="get_app_text">The Opensolr app manages every index on your account. Without it, your indexes open on opensolr.com.</string>
     <string name="get_app_install">Install</string>

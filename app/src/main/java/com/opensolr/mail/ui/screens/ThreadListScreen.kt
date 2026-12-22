@@ -393,8 +393,12 @@ fun ThreadListScreen(vm: AppViewModel, view: View) {
                 onDismissRequest = { confirmDelete = null },
                 title = { Text(stringResource(R.string.confirm_delete_title)) },
                 text = { Text(stringResource(if (forever) R.string.confirm_delete_forever else R.string.confirm_delete_trash)) },
-                confirmButton = { com.opensolr.mail.ui.DialogButton(stringResource(R.string.delete), { confirmDelete = null; vm.deleteWithUndo(r, view) }, accent = true, heavy = true) },
-                dismissButton = { com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { confirmDelete = null }) },
+                confirmButton = {
+                    com.opensolr.mail.ui.DialogDock {
+                        com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { confirmDelete = null })
+                        com.opensolr.mail.ui.DialogButton(stringResource(R.string.delete), { confirmDelete = null; vm.deleteWithUndo(r, view) }, accent = true, heavy = true)
+                    }
+                },
                 containerColor = p.paper, titleContentColor = p.ink, textContentColor = p.muted,
             )
         }
@@ -515,8 +519,12 @@ internal fun SelectionBar(count: () -> Int, inBins: () -> Int, onRead: () -> Uni
             onDismissRequest = { ask = null },
             title = { Text(a.title) },
             text = { Text(a.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
-            confirmButton = { com.opensolr.mail.ui.DialogButton(a.label, { ask = null; a.action() }, accent = true, heavy = true) },
-            dismissButton = { com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { ask = null }) },
+            confirmButton = {
+                com.opensolr.mail.ui.DialogDock {
+                    com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { ask = null })
+                    com.opensolr.mail.ui.DialogButton(a.label, { ask = null; a.action() }, accent = true, heavy = true)
+                }
+            },
             containerColor = p.paper, titleContentColor = p.ink, textContentColor = p.ink,
         )
     }

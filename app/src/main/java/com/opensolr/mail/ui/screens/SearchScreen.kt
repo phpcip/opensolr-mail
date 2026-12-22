@@ -744,8 +744,11 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                         }
                     }
                 },
-                confirmButton = {},
-                dismissButton = { com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { wholePick = false }) },
+                confirmButton = {
+                    com.opensolr.mail.ui.DialogDock {
+                        com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { wholePick = false })
+                    }
+                },
                 containerColor = p.paper, titleContentColor = p.ink, textContentColor = p.ink,
             )
         }
@@ -757,6 +760,8 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                 title = { Text(stringResource(R.string.whole_move_title, String.format(Locale.US, "%,d", total), pick.name)) },
                 text = { Text(stringResource(if (junk) R.string.whole_junk_text else R.string.whole_move_text, pick.name)) },
                 confirmButton = {
+                    com.opensolr.mail.ui.DialogDock {
+                        com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { wholeAsk = null })
                     com.opensolr.mail.ui.DialogButton(stringResource(R.string.whole_move_go), {
                         wholeAsk = null
                         val params = wholeResult?.params.orEmpty()
@@ -776,8 +781,8 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
                             }
                         }
                     }, accent = true, heavy = true)
+                    }
                 },
-                dismissButton = { com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { wholeAsk = null }) },
                 containerColor = p.paper, titleContentColor = p.ink, textContentColor = p.ink,
             )
         }
@@ -843,14 +848,16 @@ fun SearchScreen(vm: AppViewModel, sheet: String?, screen: Screen? = null) {
             title = { Text(stringResource(R.string.confirm_delete_title)) },
             text = { Text(stringResource(if (viewOf(row) != null) R.string.confirm_delete_forever else R.string.confirm_delete_trash)) },
             confirmButton = {
+                com.opensolr.mail.ui.DialogDock {
+                    com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { confirmDelete = null })
                 com.opensolr.mail.ui.DialogButton(stringResource(R.string.delete), {
                     confirmDelete = null
                     val k = row.acc + ":" + row.threadId
                     gone[k] = true
                     vm.deleteWithUndo(row, viewOf(row)) { gone.remove(k) }
                 }, accent = true, heavy = true)
+                }
             },
-            dismissButton = { com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { confirmDelete = null }) },
             containerColor = p.paper, titleContentColor = p.ink, textContentColor = p.muted,
         )
     }
@@ -907,11 +914,11 @@ private fun InstructionsDialog(current: String, onSave: (String) -> Unit, onDism
                 modifier = Modifier.fillMaxWidth(),
             )
         },
-        confirmButton = { com.opensolr.mail.ui.DialogButton(stringResource(R.string.save), { onSave(text) }, accent = true) },
-        dismissButton = {
-            Row {
+        confirmButton = {
+            com.opensolr.mail.ui.DialogDock {
                 if (current.isNotBlank()) com.opensolr.mail.ui.DialogButton(stringResource(R.string.clear), { onSave("") })
                 com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), onDismiss)
+                com.opensolr.mail.ui.DialogButton(stringResource(R.string.save), { onSave(text) }, accent = true)
             }
         },
         containerColor = p.paper, titleContentColor = p.ink, textContentColor = p.ink,
@@ -1019,7 +1026,11 @@ private fun SearchOperatorsDialog(onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { com.opensolr.mail.ui.DialogButton(stringResource(R.string.ops_close), onDismiss, accent = true) },
+        confirmButton = {
+            com.opensolr.mail.ui.DialogDock {
+                com.opensolr.mail.ui.DialogButton(stringResource(R.string.ops_close), onDismiss, accent = true)
+            }
+        },
         containerColor = p.paper,
         titleContentColor = p.ink,
         textContentColor = p.ink,
@@ -1434,14 +1445,16 @@ private fun FilterSheet(
             onDismissRequest = { picking = false },
             colors = DatePickerDefaults.colors(containerColor = p.paper),
             confirmButton = {
+                com.opensolr.mail.ui.DialogDock {
+                    com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { picking = false })
                 com.opensolr.mail.ui.DialogButton(stringResource(R.string.apply), {
                     val from = state.selectedStartDateMillis
                     val to = state.selectedEndDateMillis ?: from
                     if (from != null && to != null) onChange(current.copy(dates = MailSearch.DateRange(minOf(from, to), maxOf(from, to)), facets = current.facets - "year_i"))
                     picking = false
                 }, accent = true, enabled = state.selectedStartDateMillis != null)
+                }
             },
-            dismissButton = { com.opensolr.mail.ui.DialogButton(stringResource(R.string.cancel), { picking = false }) },
         ) {
             DateRangePicker(
                 state = state,
@@ -1516,14 +1529,14 @@ private fun SheetActions(total: Long, onClear: () -> Unit, onDone: () -> Unit) {
     val view = LocalView.current
     val clear = com.opensolr.mail.ui.rememberPress()
     val done = com.opensolr.mail.ui.rememberPress()
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-        Box(Modifier.height(36.dp).tile(clear) { Haptics.tick(view, false); onClear() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { com.opensolr.mail.ui.DialogDock {
+        Box(Modifier.padding(2.dp).height(36.dp).tile(clear) { Haptics.tick(view, false); onClear() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.clear_all), style = MaterialTheme.typography.labelMedium, color = clear.tint(p.ink))
         }
-        Box(Modifier.height(36.dp).tile(done, fill = p.accentFill, rim = p.accentFill, solid = true) { Haptics.tick(view, true); onDone() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(2.dp).height(36.dp).tile(done, fill = p.accentFill, rim = p.accentFill, solid = true) { Haptics.tick(view, true); onDone() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.done_count, String.format(Locale.US, "%,d", total)), style = MaterialTheme.typography.labelMedium, color = done.tint(p.onAccentFill, solid = true))
         }
-    }
+    } }
 }
 
 private const val PREVIEW = 10

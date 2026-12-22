@@ -106,7 +106,7 @@ private fun PasswordPanel(title: String, text: String, twice: Boolean, action: S
     val second = rememberTextFieldState()
     val long = first.text.length >= 8
     val same = !twice || first.text.toString() == second.text.toString()
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).border(1.dp, p.hairline).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).border(1.dp, p.hairline, ButtonShape).padding(14.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = p.ink)
         Spacer(Modifier.height(6.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = p.muted)
@@ -125,8 +125,10 @@ private fun PasswordPanel(title: String, text: String, twice: Boolean, action: S
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            DialogButton(stringResource(R.string.cancel), onDismiss)
-            DialogButton(action, { onDone(first.text.toString().toCharArray()) }, accent = true, enabled = long && same)
+            DialogDock {
+                DialogButton(stringResource(R.string.cancel), onDismiss)
+                DialogButton(action, { onDone(first.text.toString().toCharArray()) }, accent = true, enabled = long && same)
+            }
         }
     }
 }

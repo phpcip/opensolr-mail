@@ -164,23 +164,24 @@ fun PlanDetails(vm: AppViewModel, onSignOut: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         // The index is managed, and deleted if wanted, in the Opensolr app, or in the control panel without it.
         var getApp by remember { mutableStateOf(false) }
-        GhostButton(stringResource(R.string.manage_index), onClick = {
-            if (!PlanInfo.openInOpensolrApp(context, vm.prefs.indexName)) getApp = true
-        }, modifier = Modifier.fillMaxWidth())
         if (getApp) {
             val p = LocalPalette.current
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { getApp = false },
                 title = { Text(stringResource(R.string.get_app_title)) },
                 text = { Text(stringResource(R.string.get_app_text)) },
-                confirmButton = { DialogButton(stringResource(R.string.get_app_install), { getApp = false; PlanInfo.open(context, PlanInfo.OPENSOLR_APP_URL) }, accent = true) },
-                dismissButton = { DialogButton(stringResource(R.string.get_app_browser), { getApp = false; PlanInfo.open(context, PlanInfo.DASHBOARD_URL) }) },
+                confirmButton = {
+                    com.opensolr.mail.ui.DialogDock {
+                        DialogButton(stringResource(R.string.get_app_browser), { getApp = false; PlanInfo.open(context, PlanInfo.DASHBOARD_URL) })
+                        DialogButton(stringResource(R.string.get_app_install), { getApp = false; PlanInfo.open(context, PlanInfo.OPENSOLR_APP_URL) }, accent = true)
+                    }
+                },
                 containerColor = p.paper, titleContentColor = p.ink, textContentColor = p.ink,
             )
         }
-        Spacer(Modifier.height(12.dp))
         ToolButtons(listOfNotNull(
             Tool(R.drawable.ic_idx_reload, stringResource(if (vm.limitsLoading) R.string.acc_refreshing else R.string.acc_refresh), active = vm.limitsLoading) { vm.refreshLimits() },
+            Tool(R.drawable.ic_tool_open, stringResource(R.string.tool_manage_index)) { if (!PlanInfo.openInOpensolrApp(context, vm.prefs.indexName)) getApp = true },
             Tool(R.drawable.ic_tool_web, stringResource(R.string.tool_mail_web)) { PlanInfo.open(context, PlanInfo.WEB_URL) },
             Tool(R.drawable.ic_tool_dashboard, stringResource(R.string.tool_dashboard)) { PlanInfo.open(context, PlanInfo.DASHBOARD_URL) },
             Tool(R.drawable.ic_tool_signout, stringResource(R.string.sign_out), onClick = onSignOut),

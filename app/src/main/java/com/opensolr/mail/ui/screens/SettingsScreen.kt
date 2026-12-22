@@ -54,7 +54,6 @@ import com.opensolr.mail.ui.AppLanguage
 import com.opensolr.mail.ui.AppViewModel
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import com.opensolr.mail.ui.GhostButton
 import com.opensolr.mail.ui.Hairline
 import com.opensolr.mail.ui.Haptics
 import com.opensolr.mail.ui.InfoRow
@@ -181,6 +180,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         Notice(stringResource(R.string.sign_in_again_needed))
                     }
                     Toggle(stringResource(R.string.calendar_sync), a.calendarSync) { vm.setCalendarSync(a, it) }
+                    Spacer(Modifier.height(8.dp))
                     ToolButtons(
                         listOf(
                             if (a.key in vm.needsLogin) Tool(R.drawable.ic_tool_signin, stringResource(R.string.tool_sign_in), accent = true) { vm.startFastmailSignIn(context) }

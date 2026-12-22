@@ -323,7 +323,11 @@ private fun CommandsDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { DialogButton(stringResource(R.string.ops_close), onDismiss) },
+        confirmButton = {
+            com.opensolr.mail.ui.DialogDock {
+                DialogButton(stringResource(R.string.ops_close), onDismiss)
+            }
+        },
         containerColor = p.paper, titleContentColor = p.ink, textContentColor = p.ink,
     )
 }

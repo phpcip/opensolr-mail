@@ -163,7 +163,7 @@
     <string name="match_flexible">Flexibel</string>
     <string name="match_balanced">Ausgewogen</string>
     <string name="match_strict">Streng</string>
-    <string name="manage_index">Diesen Index in Ihrem Opensolr-Konto verwalten</string>
+    <string name="tool_manage_index">Index verwalten</string>
     <string name="get_app_title">Opensolr-App installieren?</string>
     <string name="get_app_text">Die Opensolr-App verwaltet alle Indizes Ihres Kontos. Ohne sie öffnen sich Ihre Indizes auf opensolr.com.</string>
     <string name="get_app_install">Installieren</string>
