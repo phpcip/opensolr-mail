@@ -4,6 +4,12 @@ import android.app.Application
 import com.opensolr.mail.sync.Notifier
 
 class MailApp : Application() {
+    // runs before Firebase's own provider
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        if (!RestoreActivity.isRestoreProcess()) runCatching { com.opensolr.mail.push.PushIdentity.check(base) }
+    }
+
     override fun onCreate() {
         super.onCreate()
         // the process that puts an import in place opens nothing of the app

@@ -24,8 +24,8 @@ android {
         applicationId = "com.opensolr.mail"
         minSdk = 26
         targetSdk = 36
-        versionCode = 91
-        versionName = "1.21.5"
+        versionCode = 92
+        versionName = "1.21.6"
     }
 
     flavorDimensions += "store"

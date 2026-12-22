@@ -253,6 +253,7 @@ object Transfer {
                 e.commit()
             }
         }
+        com.opensolr.mail.push.PushIdentity.forget(context)
         staging.deleteRecursively()
     }
 
