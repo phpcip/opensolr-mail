@@ -90,12 +90,14 @@ fun Modifier.liquidGlass(shape: Shape = DockShape): Modifier {
 fun Dock(modifier: Modifier = Modifier, fill: Boolean = true, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     val seams = remember { mutableStateOf(IntArray(0)) }
+    // on dark glass the plain hairline melts into the lit upper half
+    val seam = if (p.paper.luminance() < 0.5f) lerp(p.hairline, Color.White, 0.14f) else p.hairline
     val frame = (if (LocalDock.current) modifier else modifier.liquidGlass())
         .drawWithContent {
             drawContent()
             val inset = size.height * SEAM_INSET
             val stroke = 1.dp.toPx()
-            seams.value.forEach { x -> drawLine(p.hairline, Offset(x.toFloat(), inset), Offset(x.toFloat(), size.height - inset), stroke) }
+            seams.value.forEach { x -> drawLine(seam, Offset(x.toFloat(), inset), Offset(x.toFloat(), size.height - inset), stroke) }
         }
     CompositionLocalProvider(LocalDock provides true) {
         Layout(content, frame) { measurables, constraints ->
